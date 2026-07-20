@@ -1,0 +1,2113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>London · InfraAnatomy</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Syne:wght@400;700;800&display=swap" rel="stylesheet">
+<link href="https://api.mapbox.com/mapbox-gl-js/v2.15.0/mapbox-gl.css" rel="stylesheet">
+<script src="https://api.mapbox.com/mapbox-gl-js/v2.15.0/mapbox-gl.js"></script>
+<script src="https://unpkg.com/deck.gl@8.9.35/dist.min.js"></script>
+
+
+<style>
+
+#popup{
+  position:absolute;z-index:50;display:none;
+  background:rgba(6,8,12,0.95);border:1px solid rgba(0,255,204,0.25);
+  border-radius:6px;padding:16px 20px;min-width:240px;
+  backdrop-filter:blur(20px);pointer-events:auto;
+  font-family:var(--mono);
+}
+#popup .pop-title{font-family:var(--display);font-size:13px;font-weight:700;color:var(--a1);margin-bottom:2px}
+#popup .pop-zone{font-size:7px;letter-spacing:0.15em;color:var(--muted);margin-bottom:10px}
+#popup .pop-row{display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid rgba(255,255,255,0.05)}
+#popup .pop-row:last-child{border-bottom:none}
+#popup .pop-label{font-size:8px;color:var(--muted);text-transform:uppercase;letter-spacing:0.12em}
+#popup .pop-val{font-size:12px;font-weight:700}
+#popup .pop-bar{width:100%;height:3px;background:rgba(255,255,255,0.06);border-radius:2px;margin-top:3px}
+#popup .pop-bar-fill{height:100%;border-radius:2px;transition:width 0.4s ease}
+#popup .pop-close{position:absolute;top:8px;right:10px;font-size:10px;color:var(--muted);cursor:pointer;background:none;border:none;font-family:var(--mono)}
+#popup .pop-close:hover{color:var(--text)}
+#popup .pop-dsal{font-family:var(--display);font-size:22px;font-weight:800;color:var(--a1);margin:8px 0}
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#06080c;--surface:rgba(8,11,18,0.90);--border:rgba(255,255,255,0.06);
+  --a1:#00ffcc;--a2:#ff6b35;--a3:#a78bfa;
+  --text:rgba(255,255,255,0.88);--muted:rgba(255,255,255,0.28);
+  --mono:Helvetica,Arial,sans-serif;--display:Helvetica,Arial,sans-serif;
+  --split:75vw;
+}
+html,body{width:100%;min-height:100%;background:var(--bg);overflow-x:hidden;overflow-y:auto;color:var(--text);font-family:Helvetica,Arial,sans-serif}
+
+/* ═══ APP LAYOUT ═══ */
+#app{display:flex;width:100%;height:100vh}
+
+/* MAP ZONE */
+#map-zone{position:relative;width:var(--split);height:100%;flex-shrink:0}
+#map{position:absolute;inset:0}
+#reveal-map{
+  position:absolute;inset:0;z-index:6;pointer-events:none;
+  opacity:1;mix-blend-mode:normal;
+}
+#ring{
+  position:absolute;z-index:20;pointer-events:none;
+  width:26px;height:26px;border-radius:50%;
+  border:1px solid rgba(159,183,255,0.48);
+  box-shadow:0 0 10px rgba(159,183,255,0.18);
+  transform:translate(-50%,-50%);display:none;
+}
+#ring::before{content:'';position:absolute;left:50%;top:-6px;width:1px;height:5px;background:rgba(159,183,255,0.42);transform:translateX(-50%)}
+#ring::after{content:'';position:absolute;left:50%;bottom:-6px;width:1px;height:5px;background:rgba(159,183,255,0.42);transform:translateX(-50%)}
+
+/* DIVIDER */
+#div{width:1px;flex-shrink:0;z-index:40;background:linear-gradient(to bottom,transparent 0%,rgba(0,255,204,0.10) 10%,rgba(0,255,204,0.28) 50%,rgba(0,255,204,0.10) 90%,transparent 100%)}
+
+/* ═══ ANATOMY ZONE ═══ */
+#anat-zone{
+  flex:1;height:100%;background:var(--bg);
+  display:flex;flex-direction:column;
+  position:relative;overflow:hidden;z-index:40;
+}
+#anat-zone::before{
+  content:'';position:absolute;inset:0;pointer-events:none;z-index:0;
+  background-image:
+    repeating-linear-gradient(0deg,transparent,transparent 39px,rgba(0,255,204,0.018) 40px),
+    repeating-linear-gradient(90deg,transparent,transparent 39px,rgba(0,255,204,0.018) 40px);
+}
+@keyframes scan{0%{top:-2px;opacity:0}4%{opacity:1}96%{opacity:1}100%{top:100%;opacity:0}}
+#scan{position:absolute;left:0;right:0;height:1px;z-index:2;pointer-events:none;
+  background:linear-gradient(to right,transparent,rgba(0,255,204,0.3),transparent);
+  animation:scan 5s linear infinite}
+
+/* ANATOMY HEADER */
+#anat-hd{
+  padding:14px 16px 10px;border-bottom:1px solid var(--border);
+  flex-shrink:0;position:relative;z-index:3;
+}
+.anat-eyebrow{font-family:var(--mono);font-size:7px;letter-spacing:0.28em;text-transform:uppercase;color:var(--a1);margin-bottom:4px}
+.anat-ttl{font-family:var(--display);font-size:12px;font-weight:800;letter-spacing:0.06em;text-transform:uppercase}
+.anat-ttl em{color:var(--a1);font-style:normal}
+.anat-sub{font-family:var(--mono);font-size:7px;letter-spacing:0.12em;color:var(--muted);margin-top:4px;line-height:1.9}
+.anat-sub b{color:var(--text);font-weight:400}
+
+/* 3D CANVAS ANATOMY */
+#anatomy-canvas-wrap{
+  flex:1;position:relative;z-index:3;overflow:hidden;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:8px 6px;
+}
+#anatomy-canvas{display:block;width:100%;height:100%}
+
+/* layer labels overlay */
+#layer-labels{
+  position:absolute;right:12px;top:0;bottom:0;
+  display:block;
+  pointer-events:none;z-index:5;
+}
+.lbl-item{position:absolute;right:0;display:grid;grid-template-columns:auto minmax(92px,auto);column-gap:8px;row-gap:2px;align-items:end;text-align:right;background:rgba(6,8,12,0.54);border-right:1px solid rgba(255,255,255,0.12);padding:7px 9px;backdrop-filter:blur(10px);width:232px;transform:translateY(-50%)}
+.lbl-video{top:28%}.lbl-online{top:51%}.lbl-fibre{top:76%}
+.lbl-num{font-family:var(--mono);font-size:7px;letter-spacing:0.2em;color:var(--muted)}
+.lbl-name{font-family:var(--display);font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;grid-column:1 / span 2;line-height:1.25}
+.lbl-val{font-family:var(--display);font-size:17px;font-weight:700;line-height:1;grid-column:2;grid-row:1;align-self:center;text-align:right}
+.lbl-badge{display:none}
+.lbl-badge.live{background:rgba(0,255,100,0.12);color:#00ff64}
+.lbl-badge.coming{background:rgba(255,107,53,0.12);color:#ff6b35}
+.lbl-badge.future{background:rgba(167,139,250,0.12);color:#a78bfa}
+
+/* ANATOMY FOOTER */
+#anat-ft{
+  padding:8px 14px;border-top:1px solid var(--border);flex-shrink:0;
+  display:flex;gap:12px;position:relative;z-index:3;align-items:center;
+}
+.cf{display:flex;flex-direction:column;gap:1px}
+.cfl{font-family:var(--mono);font-size:6px;letter-spacing:0.22em;text-transform:uppercase;color:var(--muted)}
+.cfv{font-family:var(--mono);font-size:8px;color:var(--text)}
+
+/* ═══ MAP CHROME ═══ */
+#hdr{position:absolute;top:22px;left:26px;z-index:10;pointer-events:none}
+#borough-title{position:absolute;top:22px;left:26px;z-index:12;pointer-events:none;max-width:390px}
+#borough-title .eyebrow{position:fixed;top:16px;left:50%;transform:translateX(-50%);margin:0;text-align:center;color:rgba(0,255,204,0.70);white-space:nowrap}
+#selected-borough{position:fixed;top:46px;left:50%;transform:translateX(-50%);font-family:var(--display);font-size:clamp(12px,1.05vw,16px);font-weight:800;line-height:1.15;text-transform:uppercase;color:rgba(255,255,255,0.92);text-align:center;white-space:normal;max-width:360px}
+#selected-borough em{color:var(--a1);font-style:normal}
+#video-callout{display:none}
+.screen-kicker{font-family:var(--display);font-size:13px;font-weight:800;letter-spacing:0.03em;text-transform:uppercase;color:rgba(255,255,255,0.92)}
+.screen-kicker b{color:var(--a1)}
+.screen-question{font-family:var(--mono);font-size:11px;line-height:1.35;color:rgba(255,255,255,0.64);margin-top:6px;max-width:440px}
+.screen-subcopy{font-family:var(--mono);font-size:10px;line-height:1.45;color:rgba(255,255,255,0.43);margin-top:6px;max-width:430px}
+.eyebrow{font-family:var(--mono);font-size:8px;letter-spacing:0.28em;text-transform:uppercase;color:var(--a1);margin-bottom:6px}
+h1{font-family:var(--display);font-size:clamp(18px,2.2vw,34px);font-weight:800;letter-spacing:-0.01em;line-height:1;text-transform:uppercase}
+h1 em{color:var(--a1);font-style:normal}
+.sub{font-family:var(--mono);font-size:8px;letter-spacing:0.15em;text-transform:uppercase;color:var(--muted);margin-top:6px}
+.sub b{color:var(--a1);font-weight:400}
+
+#panel{display:none}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:5px;padding:11px 13px;backdrop-filter:blur(20px)}
+.ctitle{font-family:var(--mono);font-size:7px;letter-spacing:0.25em;text-transform:uppercase;color:var(--a1);margin-bottom:10px;display:flex;align-items:center;gap:5px}
+.ctitle::before{content:'';width:12px;height:1px;background:var(--a1);opacity:0.5}
+.srow{display:flex;flex-direction:column;gap:3px;margin-bottom:8px}
+.srow:last-child{margin-bottom:0}
+.sname{font-family:var(--mono);font-size:8px;color:var(--muted);display:flex;justify-content:space-between}
+.sname b{color:var(--text);font-weight:400}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:1px;background:rgba(255,255,255,0.1);outline:none;cursor:pointer}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:9px;height:9px;border-radius:50%;background:var(--a1);box-shadow:0 0 5px var(--a1);cursor:pointer}
+.fbtn{font-family:var(--mono);font-size:8px;letter-spacing:0.15em;text-transform:uppercase;color:var(--a1);border:1px solid rgba(0,255,204,0.2);border-radius:3px;padding:6px 0;cursor:pointer;background:rgba(0,0,0,0.4);text-align:center;transition:background .2s;pointer-events:all;display:block;width:100%}
+.fbtn:hover{background:rgba(0,255,204,0.07);border-color:rgba(0,255,204,0.4)}
+input[type=file]{display:none}
+.badge{font-family:var(--mono);font-size:7px;letter-spacing:0.1em;text-transform:uppercase;padding:2px 6px;border-radius:2px;margin-top:4px;display:inline-block}
+.badge.ok{background:rgba(0,255,100,0.10);color:#00ff64}
+.badge.err{background:rgba(255,60,60,0.10);color:#ff5050}
+.badge.wait{background:rgba(255,255,255,0.05);color:var(--muted)}
+.fsel{font-family:var(--mono);font-size:8px;color:var(--text);background:rgba(255,255,255,0.05);border:1px solid var(--border);border-radius:3px;padding:5px 7px;width:100%;cursor:pointer;outline:none}
+.fsel option{background:#111}
+.kinput{font-family:var(--mono);font-size:8px;background:rgba(255,255,255,0.05);border:1px solid var(--border);border-radius:3px;padding:5px 7px;color:var(--text);width:100%;outline:none}
+#jbtn{width:100%;margin-top:5px;font-family:var(--mono);font-size:8px;letter-spacing:0.18em;text-transform:uppercase;color:#06080c;background:var(--a1);border:none;border-radius:3px;padding:8px 0;cursor:pointer;font-weight:700;transition:opacity .2s;pointer-events:all}
+#jbtn:hover{opacity:0.85}
+#jbtn:disabled{background:rgba(255,255,255,0.1);color:var(--muted);cursor:default}
+.chips{display:flex;gap:5px;flex-wrap:wrap}
+.chip{width:20px;height:20px;border-radius:3px;border:1.5px solid transparent;cursor:pointer;transition:transform .15s,border-color .15s;pointer-events:all}
+.chip:hover{transform:scale(1.15)}.chip.on{border-color:#fff}
+#stats{display:none}
+.stat{background:rgba(8,11,18,0.78);border:1px solid var(--border);border-radius:5px;padding:9px 11px;backdrop-filter:blur(20px)}
+.sv{font-family:var(--display);font-size:16px;font-weight:700;color:var(--a1);line-height:1}
+.sl{font-family:var(--mono);font-size:7px;letter-spacing:0.15em;text-transform:uppercase;color:var(--muted);margin-top:2px}
+#legend{position:absolute;bottom:26px;right:26px;z-index:10;background:var(--surface);border:1px solid var(--border);border-radius:5px;padding:9px 12px;backdrop-filter:blur(20px);width:136px}
+.ltitle{font-family:var(--mono);font-size:7px;letter-spacing:0.22em;text-transform:uppercase;color:var(--a1);margin-bottom:6px}
+#lgc{width:100%;height:5px;border-radius:2px;display:block;margin-bottom:5px}
+.lrow{display:flex;justify-content:space-between;font-family:var(--mono);font-size:7px;color:var(--muted)}
+.lrow b{color:var(--text);font-weight:400}
+#tt{position:fixed;z-index:90;pointer-events:none;display:none;background:rgba(6,8,12,0.97);border:1px solid rgba(0,255,204,0.20);border-radius:4px;padding:8px 11px;min-width:130px;backdrop-filter:blur(14px)}
+.ttv{font-family:var(--display);font-size:13px;font-weight:700;color:var(--a1)}
+.ttr{display:flex;justify-content:space-between;gap:10px;font-family:var(--mono);font-size:8px;color:var(--muted);margin-top:2px}
+.ttr span{color:var(--text)}
+#loading{position:fixed;inset:0;z-index:200;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;transition:opacity 0.45s}
+#loading.out{opacity:0;pointer-events:none}
+.ldt{font-family:var(--display);font-size:26px;font-weight:800;letter-spacing:0.1em;text-transform:uppercase}
+.ldt em{color:var(--a1);font-style:normal}
+.bw{width:140px;height:1px;background:rgba(255,255,255,0.08)}
+.bi{height:1px;width:0;background:var(--a1);box-shadow:0 0 8px var(--a1);animation:bianim 2.4s ease forwards}
+.lds{font-family:var(--mono);font-size:8px;letter-spacing:0.22em;text-transform:uppercase;color:var(--muted)}
+@keyframes bianim{0%{width:0}60%{width:72%}100%{width:100%}}
+#drop{position:fixed;inset:0;z-index:150;background:rgba(6,8,12,0.93);display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;border:1px dashed rgba(0,255,204,0.3)}
+#drop.show{display:flex}
+#here-copy{position:absolute;left:14px;right:14px;top:14px;z-index:7;pointer-events:none}
+#info-panel{position:absolute;left:26px;right:auto;bottom:26px;z-index:12;background:rgba(6,8,12,0.74);border:1px solid rgba(255,255,255,0.08);border-radius:5px;padding:10px 12px;backdrop-filter:blur(18px);pointer-events:none;width:220px}
+#info-panel .info-title{font-family:var(--display);font-size:12px;font-weight:800;text-transform:uppercase;color:rgba(255,255,255,0.9);margin-bottom:8px}
+#info-panel .info-copy{font-family:var(--mono);font-size:7px;line-height:1.7;color:var(--muted);letter-spacing:0.08em;margin-bottom:8px}
+.info-grid{display:grid;grid-template-columns:1fr;gap:7px}
+.info-metric{border-top:1px solid rgba(255,255,255,0.08);padding-top:6px}
+.info-k{font-family:var(--mono);font-size:6px;letter-spacing:0.14em;text-transform:uppercase;color:var(--muted)}
+.info-v{font-family:var(--display);font-size:15px;font-weight:700;color:#ff1738;margin-top:2px}
+#map-guides{position:absolute;left:8px;top:42%;z-index:11;pointer-events:none;width:392px;color:rgba(255,255,255,0.72);opacity:0;transform:translateX(-8px);transition:opacity .25s ease,transform .25s ease}
+#map-zone.guides-on #map-guides{opacity:1;transform:translateX(0)}
+.guide-title{font-family:var(--display);font-size:9px;font-weight:800;text-transform:uppercase;color:rgba(255,255,255,0.76);margin-bottom:8px}
+.guide-data-card{width:232px;background:rgba(6,8,12,0.74);border:1px solid rgba(255,255,255,0.08);border-radius:5px;padding:9px 11px;backdrop-filter:blur(18px);margin:0 0 10px}
+.guide-k{font-family:var(--mono);font-size:6px;letter-spacing:0.14em;text-transform:uppercase;color:var(--muted);line-height:1.35}
+.guide-v{font-family:var(--display);font-size:15px;font-weight:700;color:var(--a1);line-height:1.1;margin-top:3px}
+.guide-v.red{color:#ff1738}
+.guide-mini-grid{display:grid;grid-template-columns:1fr;gap:7px;margin:0 0 12px}
+.guide-mini-grid .guide-data-card{margin:0}
+.terrain-ruler{display:none}
+.hg-row{position:absolute;left:0;right:0;bottom:calc(var(--p)*100%);display:flex;align-items:center;gap:8px;transform:translateY(50%)}
+.hg-line{width:142px;height:1px;background:rgba(255,107,53,0.72);box-shadow:0 0 5px rgba(255,107,53,0.22)}
+.hg-label{font-family:var(--mono);font-size:8px;color:rgba(255,255,255,0.68);white-space:nowrap}
+.hg-row.is-current .hg-line{height:2px;background:rgba(255,255,255,0.82);box-shadow:0 0 8px rgba(255,255,255,0.35)}
+.hg-row.is-current .hg-label{color:rgba(255,255,255,0.92);font-weight:800}
+#circle-guide-title{display:none}
+.circle-guide{border-top:1px solid rgba(255,255,255,0.10);padding-top:18px;margin-top:34px}
+.circle-columns{display:grid;grid-template-columns:repeat(5,1fr);align-items:end;gap:8px;width:382px}
+.cg-col{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:5px;min-width:0;min-height:112px;opacity:0.72}
+.cg-col.is-current{opacity:1}
+.cg-col.is-current .cg-dot{outline:1px solid rgba(255,255,255,0.70);outline-offset:3px}
+.cg-dot{width:var(--d,28px);height:var(--d,28px);border-radius:50%;background:radial-gradient(circle at 31% 25%,#fff1f3 0%,#ffb4c0 12%,#ff5268 34%,#ff1738 58%,#8d0719 82%,rgba(255,23,56,0.18) 100%);box-shadow:inset -6px -8px 12px rgba(40,0,8,0.62),inset 4px 4px 7px rgba(255,255,255,0.30),0 0 calc(var(--d,28px)*0.22) rgba(255,23,56,0.46)}
+.cg-pct{font-family:var(--display);font-size:8px;font-weight:800;color:rgba(255,255,255,0.76);text-transform:uppercase}
+.cg-val{font-family:var(--mono);font-size:7px;line-height:1.2;color:rgba(255,255,255,0.50);text-align:center;white-space:normal}
+#still-section{display:block;width:100%;height:100vh;min-height:720px;position:relative;border-top:1px solid rgba(0,255,204,0.18);background:#060810;overflow:hidden;clear:both}
+#still-section iframe{display:block;width:100%;height:100%;min-height:720px;border:0;background:#060810}
+</style>
+
+<!-- ★ Three.js & PostProcessing ★ -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+</head>
+<body>
+
+<div id="loading">
+  <div class="ldt">Situated <em>Thresholds</em></div>
+  <div class="bw"><div class="bi"></div></div>
+  <div class="lds">Initialising layers…</div>
+</div>
+<div id="drop">
+  <div style="font-family:var(--display);font-size:20px;font-weight:700;color:var(--a1)">Drop file here</div>
+  <div style="font-family:var(--mono);font-size:8px;letter-spacing:0.2em;text-transform:uppercase;color:var(--muted)">.geojson &nbsp;·&nbsp; .csv</div>
+</div>
+<div id="tt"><div class="ttv" id="tt-v">—</div><div class="ttr">Value <span id="tt-n">—</span></div></div>
+
+<div id="app">
+
+  <!-- ── MAP ZONE ── -->
+  <div id="map-zone">
+    <div id="map"></div>
+    <div id="reveal-map"></div>
+    <div id="ring"></div>
+    <div id="borough-title">
+      <div class="screen-kicker"><b>WHERE</b></div>
+      <div class="screen-question">Does your location determine your health?</div>
+      <div class="screen-subcopy">Full Fibre coverage against video GP consultations during the pandemic.</div>
+      <div class="eyebrow" style="margin-top:12px">Selected Borough</div>
+      <div id="selected-borough">London</div>
+    </div>
+    <div id="video-callout">Pandemic period video consultation number · 2022-2023 — <b id="video-callout-value">—</b></div>
+    <div id="map-guides">
+      <div class="guide-title">Pandemic period video consultation number</div>
+      <div class="guide-data-card">
+        <div class="guide-k">Pandemic period video consultation number</div>
+        <div class="guide-v" id="guide-video-number">—</div>
+      </div>
+      <div class="terrain-ruler" id="terrain-ruler"></div>
+      <div class="circle-guide">
+        <div class="guide-mini-grid">
+          <div class="guide-data-card">
+            <div class="guide-k">Full Fibre availability</div>
+            <div class="guide-v red" id="guide-fibre-rate">—</div>
+          </div>
+          <div class="guide-data-card">
+            <div class="guide-k">Number of premises with Full Fibre availability</div>
+            <div class="guide-v red" id="guide-fibre-premises">—</div>
+          </div>
+        </div>
+        <div class="guide-title" id="circle-guide-title">Full Fibre availability circle scale</div>
+        <div class="circle-columns">
+          <div class="cg-col" id="cgcol1"><div class="cg-dot" id="cgd1"></div><div class="cg-pct" id="cgp1">Scale 1</div><div class="cg-val" id="cg1">—</div></div>
+          <div class="cg-col" id="cgcol2"><div class="cg-dot" id="cgd2"></div><div class="cg-pct" id="cgp2">Scale 2</div><div class="cg-val" id="cg2">—</div></div>
+          <div class="cg-col" id="cgcol3"><div class="cg-dot" id="cgd3"></div><div class="cg-pct" id="cgp3">Scale 3</div><div class="cg-val" id="cg3">—</div></div>
+          <div class="cg-col" id="cgcol4"><div class="cg-dot" id="cgd4"></div><div class="cg-pct" id="cgp4">Scale 4</div><div class="cg-val" id="cg4">—</div></div>
+          <div class="cg-col" id="cgcol5"><div class="cg-dot" id="cgd5"></div><div class="cg-pct" id="cgp5">London max</div><div class="cg-val" id="cg5">—</div></div>
+        </div>
+      </div>
+    </div>
+<!--
+    <div id="hdr">
+      <div class="eyebrow">Infrastructure Anatomy · London LSOA</div>
+      <h1>INFRA<em>ANATOMY</em></h1>
+      <div class="sub">Layer 01 · <b id="af">VIDEO_SHARE_PERCENT</b></div>
+    </div> -->
+
+    <div id="popup">
+      <button class="pop-close" onclick="document.getElementById('popup').style.display='none'">✕</button>
+      <div class="pop-title" id="pop-name">—</div>
+      <div class="pop-zone" id="pop-code">—</div>
+      <div class="pop-dsal" id="pop-dsal">—</div>
+      <div style="font-size:7px;color:var(--muted);letter-spacing:0.12em;margin-bottom:10px">DIGITAL SERVICE ADOPTION LEVEL</div>
+      <div class="pop-row">
+        <div><div class="pop-label">Fibre 2018</div><div class="pop-bar"><div class="pop-bar-fill" id="pop-bar1" style="background:var(--a1)"></div></div></div>
+        <div class="pop-val" style="color:var(--a1)" id="pop-v1">—</div>
+      </div>
+      <div class="pop-row">
+        <div><div class="pop-label">Video Peak 2022-23</div><div class="pop-bar"><div class="pop-bar-fill" id="pop-bar2" style="background:var(--a2)"></div></div></div>
+        <div class="pop-val" style="color:var(--a2)" id="pop-v2">—</div>
+      </div>
+      <div class="pop-row">
+        <div><div class="pop-label">Online Consult 2024</div><div class="pop-bar"><div class="pop-bar-fill" id="pop-bar3" style="background:var(--a3)"></div></div></div>
+        <div class="pop-val" style="color:var(--a3)" id="pop-v3">—</div>
+        
+      </div>
+    </div>
+
+    <div id="panel">
+      <div class="card">
+        <div class="ctitle">Data — Layer 01</div>
+        <div class="srow">
+          <div class="sname">GeoJSON</div>
+          <label class="fbtn" for="gi">⊕ Load .geojson</label>
+          <input type="file" id="gi" accept=".geojson,.json">
+          <div class="badge wait" id="gb">No file</div>
+        </div>
+        <div class="srow">
+          <div class="sname">CSV · Fibre / DPI</div>
+          <label class="fbtn" for="ci">⊕ Load .csv</label>
+          <input type="file" id="ci" accept=".csv">
+          <div class="badge wait" id="cb">No file</div>
+        </div>
+        <div class="srow" style="margin-top:3px">
+          <div class="sname" style="margin-bottom:3px">GeoJSON key</div>
+          <input class="kinput" type="text" id="gk" value="LSOA11CD">
+        </div>
+        <div class="srow">
+          <div class="sname" style="margin-bottom:3px">CSV key</div>
+          <input class="kinput" type="text" id="ck" value="LSOA_CODE">
+        </div>
+        <div class="srow">
+          <div class="sname" style="margin-bottom:3px">Height field</div>
+          <select class="fsel" id="fs" disabled>
+            <option value="VIDEO_PEAK_COUNT">VIDEO_PEAK_COUNT</option>
+            <option value="VIDEO_PEAK_PERCENT">VIDEO_PEAK_PERCENT</option>
+          </select>
+        </div>
+        <button id="jbtn" disabled>⟳ Apply &amp; Render</button>
+        <div class="badge wait" id="jb">Load both files first</div>
+      </div>
+
+      <div class="card">
+        <div class="ctitle">Terrain</div>
+        <div class="srow"><div class="sname">Height <b id="vh">156</b></div><input type="range" id="rh" min="10" max="800" step="1" value="156"></div>
+        <div class="srow"><div class="sname">Smooth <b id="vs">3</b></div><input type="range" id="rs" min="1" max="8" step="1" value="3"></div>
+        <div class="srow"><div class="sname">Grid (m) <b id="vg">105</b></div><input type="range" id="rg" min="30" max="500" step="5" value="105"></div>
+        <div class="srow"><div class="sname">Opacity <b id="vo">0.9</b></div><input type="range" id="ro" min="0.05" max="1" step="0.05" value="0.9"></div>
+        <div class="srow"><div class="sname">Spotlight <b id="vsp">90</b>px</div><input type="range" id="rsp" min="20" max="300" step="10" value="90"></div>
+      </div>
+
+      <div class="card">
+        <div class="ctitle">Wire Color</div>
+        <div class="chips" id="schips"></div>
+        <div class="ctitle" style="margin-top:9px">Map Style</div>
+        <div class="chips" id="mchips"></div>
+      </div>
+    </div>
+
+    <div id="stats">
+      <div class="stat"><div class="sv" id="sz" style="color:#ff1738">—</div><div class="sl">Full fibre availability</div></div>
+      <div class="stat"><div class="sv" id="sm">—</div><div class="sl">Video consultation</div></div>
+      <div class="stat"><div class="sv" id="sx">—</div><div class="sl">Online GP registration</div></div>
+    </div>
+    <div id="legend">
+      <div class="ltitle" id="lt">VIDEO SHARE %</div>
+      <canvas id="lgc" height="5"></canvas>
+      <div class="lrow"><span>Low</span><b id="lmax">—</b></div>
+    </div>
+  </div>
+
+  <div id="div"></div>
+
+  <!-- ── ANATOMY ZONE ── -->
+  <div id="anat-zone">
+    <div id="scan"></div>
+    <div id="here-copy">
+      <div class="screen-kicker"><b>HERE</b></div>
+      <div class="screen-question">Was the gap already there before the pandemic hit?</div>
+      <div class="screen-subcopy">Full Fibre, online GP registration before the pandemic, and video consultations during it.</div>
+    </div>
+    
+ <!-- <div id="anat-hd">
+      <div class="anat-eyebrow">⬡ &nbsp;Anatomical Section · 3D</div>
+      <div class="anat-ttl">INFRA<em>SECTION</em></div>
+      <div class="anat-sub">
+        Zone &nbsp;<b id="ac">—</b><br>
+        <span id="an" style="color:var(--muted);font-size:8px">Move cursor over the map</span>
+      </div>
+    </div> -->
+
+    <!-- 3D CANVAS -->
+    <div id="anatomy-canvas-wrap">
+      <canvas id="anatomy-canvas"></canvas>
+
+      <!-- Right-side labels -->
+      <div id="layer-labels">
+        <div class="lbl-item lbl-video">
+          <span class="lbl-num">03</span>
+          <span class="lbl-name" style="color:var(--a1)">Video consultation records · pandemic period · 2022-2023</span>
+          <span class="lbl-val" style="color:var(--a1)" id="lbl3">—</span>
+          <span class="lbl-badge live">LIVE</span>
+        </div>
+        <div class="lbl-item lbl-online">
+          <span class="lbl-num">02</span>
+          <span class="lbl-name" style="color:var(--a3)">Online GP registration rate · 2019</span>
+          <span class="lbl-val" style="color:var(--a3)" id="lbl2">—</span>
+          <span class="lbl-badge live" id="b2badge">LIVE</span>
+        </div>
+        <div class="lbl-item lbl-fibre">
+          <span class="lbl-num">01</span>
+          <span class="lbl-name" style="color:#ff1738">Full fibre availability · 2018</span>
+          <span class="lbl-val" style="color:#ff1738" id="lbl1">—</span>
+          <span class="lbl-badge live">LIVE</span>
+        </div>
+      </div>
+    </div>
+
+    <div id="anat-ft">
+      <div class="cf"><div class="cfl">Lng</div><div class="cfv" id="flng">—</div></div>
+      <div class="cf"><div class="cfl">Lat</div><div class="cfv" id="flat">—</div></div>
+      <div class="cf" style="margin-left:auto"><div class="cfl">LSOA</div><div class="cfv" id="flsoa">—</div></div>
+    </div>
+
+    <!-- Layer 02 CSV loader (hidden) -->
+    <div style="display:none">
+      <label for="ci2">Load L2</label>
+      <input type="file" id="ci2" accept=".csv">
+    </div>
+
+  </div><!-- /anat-zone -->
+</div><!-- /app -->
+
+<section id="still-section" aria-label="Still graph">
+  <iframe title="Still graph" src="./vertical_still_exhibition_web.html?v=horizontal-cards1"></iframe>
+</section>
+
+<script>
+/* ════════════════════════════════════════════════════════
+   CONSTANTS
+════════════════════════════════════════════════════════ */
+const MAPBOX_TOKEN = 'pk.eyJ1IjoiYmFuYW5hNDIzIiwiYSI6ImNtbHlmZzg1OTEwczczZXNiZ3g3aHBqcmIifQ.CfjC-JCjIBwvQOSr3W_yYg';
+const DEFAULTS={GK:'LSOA11CD', CK:'LSOA_CODE', HF:'VIDEO_PEAK_COUNT'};
+const MAP_STYLE_ANATOMY = {
+  version: 8,
+  name: 'InfraAnatomy Quiet',
+  glyphs: 'mapbox://fonts/mapbox/{fontstack}/{range}.pbf',
+  sources: { streets: {type:'vector', url:'mapbox://mapbox.mapbox-streets-v8'} },
+  layers: [
+    {id:'background', type:'background', paint:{'background-color':'#05070b'}},
+    {id:'landuse-shadow', type:'fill', source:'streets', 'source-layer':'landuse', paint:{'fill-color':'#07100e','fill-opacity':0.20}},
+    {id:'parks-muted', type:'fill', source:'streets', 'source-layer':'landuse', filter:['in',['get','class'],['literal',['park','wood','grass','scrub']]], paint:{'fill-color':'#062019','fill-opacity':0.18}},
+    {id:'water', type:'fill', source:'streets', 'source-layer':'water', paint:{'fill-color':'#071620','fill-opacity':0.70}},
+    {id:'waterway', type:'line', source:'streets', 'source-layer':'waterway', paint:{'line-color':'#0b2c34','line-width':['interpolate',['linear'],['zoom'],8,0.25,13,1.0],'line-opacity':0.38}},
+    {id:'admin-boundary', type:'line', source:'streets', 'source-layer':'admin', paint:{'line-color':'#12302f','line-width':['interpolate',['linear'],['zoom'],8,0.25,12,0.7],'line-opacity':0}},
+    {id:'building-shadow', type:'fill', source:'streets', 'source-layer':'building', minzoom:13, paint:{'fill-color':'#0b1115','fill-opacity':0.10}},
+    {id:'road-minor', type:'line', source:'streets', 'source-layer':'road', minzoom:9, filter:['match',['get','class'],['street','street_limited','service','track'],true,false], paint:{'line-color':'#26313a','line-width':['interpolate',['linear'],['zoom'],9,0.15,13,0.75,16,1.6],'line-opacity':0.24}},
+    {id:'road-major', type:'line', source:'streets', 'source-layer':'road', minzoom:7, filter:['match',['get','class'],['motorway','trunk','primary','secondary','tertiary'],true,false], paint:{'line-color':'#46515a','line-width':['interpolate',['linear'],['zoom'],7,0.35,12,1.15,16,2.8],'line-opacity':0.34}},
+    {id:'road-labels', type:'symbol', source:'streets', 'source-layer':'road', minzoom:10, layout:{'symbol-placement':'line','text-field':['coalesce',['get','name_en'],['get','name']],'text-font':['Open Sans Regular','Arial Unicode MS Regular'],'text-size':['interpolate',['linear'],['zoom'],10,9,15,12],'text-letter-spacing':0.02}, paint:{'text-color':'#7f8a90','text-halo-color':'#05070b','text-halo-width':1.0,'text-opacity':0.42}},
+    {id:'place-labels', type:'symbol', source:'streets', 'source-layer':'place_label', minzoom:5, layout:{'text-field':['coalesce',['get','name_en'],['get','name']],'text-font':['Open Sans Regular','Arial Unicode MS Regular'],'text-size':['interpolate',['linear'],['zoom'],5,10,10,13,14,16]}, paint:{'text-color':'#a8b2b7','text-halo-color':'#05070b','text-halo-width':1.3,'text-opacity':0}}
+  ]
+};
+const SCHEMES  = {
+  cyan:   {lo:[0,30,25],   hi:[0,255,200]  },
+  white:  {lo:[30,30,40],  hi:[255,255,255]},
+  amber:  {lo:[30,12,0],   hi:[255,170,0]  },
+  matrix: {lo:[0,25,8],    hi:[0,255,65]   },
+  rose:   {lo:[35,0,18],   hi:[255,51,153] },
+};
+const MAP_STYLES = {
+  anatomy: MAP_STYLE_ANATOMY,
+  dark:     'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json',
+  voyager:  'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json',
+  positron: 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json',
+};
+const SPOTLIGHT_DOT_STYLE = {
+  version:8,
+  name:'InfraAnatomy Fibre Spotlight',
+  sources:{},
+  layers:[{id:'transparent-bg',type:'background',paint:{'background-color':'#000000','background-opacity':0}}]
+};
+
+let scheme='cyan', mapStyle='anatomy';
+let elevScale=156, smoothPasses=3, gridMeters=105, wireOpacity=0.9, spotRadius=90;
+const WIRE_INFLUENCE_CELLS = 22;
+const SIDE_WALL_STRIDE = 2;
+const TERRAIN_GAMMA = 0.70;
+const TERRAIN_CAP_QUANTILE = 1;
+const VERTICAL_MIN_RISE = 0.10;
+const VERTICAL_TOP_HEIGHT = 500;
+const VERTICAL_MID_HEIGHT = 500;
+const NETWORK_MAX_LINKS_PER_BOROUGH = 330;
+const NETWORK_MIN_LINKS_PER_BOROUGH = 28;
+const FIBRE_HUB_RADIUS_MIN = 18;
+const FIBRE_HUB_RADIUS_RANGE = 54;
+const FIBRE_HUB_GUIDE_LEVELS = [0.2,0.4,0.6,0.8,1];
+let terrainVisualMax = 1, videoVisualMax = 1, pomiVisualMax = 1, pomiVisualMin = 0;
+const LONDON_MASK_CELL = 0.025;
+let londonMaskIndex = new Map(), londonMaskReady = false;
+let activeHoverFeatureId = null, lsoaFeatureIdByCode = new Map();
+let wireData = [], wireBaseLayer = null, boundaryLayer = null, boroughBoundaryLayer = null, boroughLabelLayer = null, fibreHubGlowLayer = null, fibreHubLayer = null;
+let fibreHubData = [];
+let activeHoverBorough = null, joinedByCode = new Map();
+let londonBoundaryData = {type:'FeatureCollection',features:[]};
+let revealReady=false, fibreDotsGeoJSON=null, boroughGeoJSON=null, fibreNetworkReady=false, fibreNetworkBuildQueued=false;
+
+let geojsonRaw=null, geoIndex=new Map();
+const lyrCSV={1:null,2:null,3:null};
+const lyrField={1:'VIDEO_PEAK_COUNT',2:'POMI_2019_PCT',3:'VIDEO_PEAK_COUNT'};
+let joined=[], gMin=0, gMax=1;
+// Global data bounds (computed in doJoin)
+let dataBounds = { lW:-0.52, lE:0.33, lS:51.28, lN:51.73 };
+
+// Fibre dot data (loaded from lsoa_power_topography.geojson)
+let fibreDots = []; // [{lng,lat,count}]
+// Current hover LSOA
+let hoverPt = null;
+let cursorLng = null, cursorLat = null;
+let needsMeshUpdate = false;
+let lastUpdateLng = null, lastUpdateLat = null;
+
+/* ════════════════════════════════════════════════════════
+   MAPBOX — MAIN MAP
+════════════════════════════════════════════════════════ */
+mapboxgl.accessToken = MAPBOX_TOKEN;
+const map = new mapboxgl.Map({
+  container:'map', style:MAP_STYLES[mapStyle],
+  center:[-0.1276,51.5074], zoom:10, pitch:55, bearing:-15, antialias:true,
+});
+map.addControl(new mapboxgl.NavigationControl(),'bottom-right');
+const overlay = new deck.MapboxOverlay({layers:[],pickingRadius:5});
+map.addControl(overlay);
+
+/* SPOTLIGHT MAP (fibre dots) */
+const revealMap = new mapboxgl.Map({
+  container:'reveal-map', style:SPOTLIGHT_DOT_STYLE,
+  center:[-0.1276,51.5074], zoom:10, pitch:55, bearing:-15,
+  interactive:false, attributionControl:false,
+});
+const syncReveal=()=>revealMap.jumpTo({center:map.getCenter(),zoom:map.getZoom(),bearing:map.getBearing(),pitch:map.getPitch()});
+['move','rotate','pitch','zoom'].forEach(e=>map.on(e,syncReveal));
+
+function initRevealNetworkLayers(){
+  if(revealReady)return;
+  if(revealMap.isStyleLoaded&&!revealMap.isStyleLoaded()){
+    setTimeout(initRevealNetworkLayers,500);
+    return;
+  }
+  revealReady=true;
+  const empty={type:'FeatureCollection',features:[]};
+  revealMap.addSource('fibre-network-links',{type:'geojson',data:empty});
+  revealMap.addSource('fibre-network-nodes',{type:'geojson',data:empty});
+  revealMap.addLayer({
+    id:'fibre-network-link-glow',type:'line',source:'fibre-network-links',
+    paint:{
+      'line-color':'#ff314b',
+      'line-width':['interpolate',['linear'],['zoom'],8,0.58,12,1.55,15,2.85],
+      'line-opacity':['interpolate',['linear'],['get','density'],0,0.08,1,0.36],
+      'line-blur':0.9
+    }
+  });
+  revealMap.addLayer({
+    id:'fibre-network-links',type:'line',source:'fibre-network-links',
+    paint:{
+      'line-color':'#ff6a78',
+      'line-width':['interpolate',['linear'],['zoom'],8,0.24,12,0.68,15,1.15],
+      'line-opacity':['interpolate',['linear'],['get','density'],0,0.22,1,0.82]
+    }
+  });
+  revealMap.addLayer({
+    id:'fibre-network-leaves-glow',type:'circle',source:'fibre-network-nodes',
+    filter:['==',['get','role'],'leaf'],
+    paint:{
+      'circle-radius':['interpolate',['linear'],['zoom'],8,0.7,12,1.55,15,3.1],
+      'circle-color':'#ff3755',
+      'circle-opacity':['interpolate',['linear'],['get','weight'],0,0.15,1,0.52],
+      'circle-blur':0.65
+    }
+  });
+  revealMap.addLayer({
+    id:'fibre-network-leaves',type:'circle',source:'fibre-network-nodes',
+    filter:['==',['get','role'],'leaf'],
+    paint:{
+      'circle-radius':['interpolate',['linear'],['zoom'],8,0.34,12,0.8,15,1.55],
+      'circle-color':['interpolate',['linear'],['get','weight'],0,'#ff7a44',1,'#fff1b2'],
+      'circle-opacity':0.92
+    }
+  });
+  revealMap.addLayer({
+    id:'fibre-network-hubs-backplate',type:'circle',source:'fibre-network-nodes',
+    filter:['==',['get','role'],'hub'],
+    paint:{
+      'circle-radius':['*',['interpolate',['linear'],['zoom'],8,0.86,12,1.18,15,1.58],['get','hubPlateRadius']],
+      'circle-color':'#030509',
+      'circle-opacity':0.92,
+      'circle-stroke-color':'#ff2c4d',
+      'circle-stroke-width':0,
+      'circle-stroke-opacity':0
+    }
+  });
+  revealMap.addLayer({
+    id:'fibre-network-hubs-glow',type:'circle',source:'fibre-network-nodes',
+    filter:['==',['get','role'],'hub'],
+    paint:{
+      'circle-radius':['*',['interpolate',['linear'],['zoom'],8,0.86,12,1.18,15,1.58],['get','hubGlowRadius']],
+      'circle-color':'#ff304f',
+      'circle-opacity':0.54,
+      'circle-blur':0.88
+    }
+  });
+  revealMap.addLayer({
+    id:'fibre-network-hubs',type:'circle',source:'fibre-network-nodes',
+    filter:['==',['get','role'],'hub'],
+    paint:{
+      'circle-radius':['*',['interpolate',['linear'],['zoom'],8,0.86,12,1.18,15,1.58],['get','hubRadius']],
+      'circle-color':'#ff1738',
+      'circle-opacity':1,
+      'circle-stroke-color':'#ff1738',
+      'circle-stroke-width':0,
+      'circle-stroke-opacity':0
+    }
+  });
+  revealMap.addLayer({
+    id:'fibre-network-hubs-symbol',type:'symbol',source:'fibre-network-nodes',
+    filter:['==',['get','role'],'hub'],
+    layout:{
+      'text-field':'●',
+      'text-font':['Open Sans Regular','Arial Unicode MS Regular'],
+      'text-size':['*',['interpolate',['linear'],['zoom'],8,0.9,12,1.26,15,1.74],['get','hubSymbolSize']],
+      'text-allow-overlap':true,
+      'text-ignore-placement':true
+    },
+    paint:{
+      'text-color':'#ff1738',
+      'text-opacity':1,
+      'text-halo-color':'#030509',
+      'text-halo-width':['interpolate',['linear'],['zoom'],8,3.2,12,5.6,15,8.0],
+      'text-halo-blur':0.55
+    }
+  });
+  revealMap.addLayer({
+    id:'fibre-network-hubs-highlight',type:'symbol',source:'fibre-network-nodes',
+    filter:['==',['get','role'],'hub'],
+    layout:{
+      'text-field':'•',
+      'text-font':['Open Sans Regular','Arial Unicode MS Regular'],
+      'text-size':['*',['interpolate',['linear'],['zoom'],8,0.45,12,0.62,15,0.86],['get','hubSymbolSize']],
+      'text-offset':[-0.16,-0.18],
+      'text-allow-overlap':true,
+      'text-ignore-placement':true
+    },
+    paint:{
+      'text-color':'#ffd7dd',
+      'text-opacity':0.92,
+      'text-halo-color':'#ff1738',
+      'text-halo-width':1.2,
+      'text-halo-blur':0.6
+    }
+  });
+  scheduleFibreNetworkBuild();
+  syncFibreNetworkFilter();
+  syncReveal();
+}
+revealMap.on('load',initRevealNetworkLayers);
+revealMap.on('style.load',initRevealNetworkLayers);
+setTimeout(initRevealNetworkLayers,800);
+
+/* ════════════════════════════════════════════════════════
+   LOAD FIBRE DOTS for anatomy canvas
+════════════════════════════════════════════════════════ */
+async function loadFibreDots() {
+  try {
+    const r = await fetch('./london_dots.geojson');
+    if (!r.ok) return;
+    const gj = await r.json();
+    fibreDotsGeoJSON=gj;
+    // sample max 800 points for performance
+    const feats = gj.features || [];
+    const step  = Math.max(1, Math.floor(feats.length / 3000));
+    fibreDots = [];
+    for (let i=0; i<feats.length; i+=step) {
+      const f = feats[i];
+      const c = f.geometry?.coordinates;
+      if (!c) continue;
+      const cnt = f.properties?.count || f.properties?.Count ||
+                  f.properties?.number || f.properties?.value || 1;
+      fibreDots.push({ lng:c[0], lat:c[1], cnt:+cnt||1 });
+    }
+    // normalise count 0-1
+    const maxC = Math.max(...fibreDots.map(d=>d.cnt),1);
+    fibreDots.forEach(d=>d.n=d.cnt/maxC);
+    anatomyDrawNeeded=true;
+    scheduleFibreNetworkBuild();
+  } catch(e) { console.warn('fibre dots load failed',e); }
+}
+
+/* ════════════════════════════════════════════════════════
+   CURSOR → SPOTLIGHT + ANATOMY
+════════════════════════════════════════════════════════ */
+const ring = document.getElementById('ring');
+const revEl = document.getElementById('reveal-map');
+let hTick=null;
+
+map.getCanvas().addEventListener('mousemove', e=>{
+  const rect=map.getCanvas().getBoundingClientRect();
+  const mx=e.clientX-rect.left, my=e.clientY-rect.top;
+  revEl.style.setProperty('--x',mx+'px');
+  revEl.style.setProperty('--y',my+'px');
+  revEl.style.setProperty('--r',spotRadius+'px');
+  ring.style.display='block';
+  ring.style.left=mx+'px'; ring.style.top=my+'px';
+  const ll=map.unproject([mx,my]);
+  cursorLng=ll.lng; cursorLat=ll.lat;
+  document.getElementById('flng').textContent=ll.lng.toFixed(4);
+  document.getElementById('flat').textContent=ll.lat.toFixed(4);
+  needsMeshUpdate=true;
+  if(joined.length){
+    let best=null,bd=Infinity;
+    for(const p of joined){
+      const d=(p.lng-ll.lng)**2+(p.lat-ll.lat)**2;
+      if(d<bd){bd=d;best=p;}
+    }
+    if(best&&(pointInLondonBoundary(ll.lng,ll.lat)||bd<0.001)){
+      hoverPt=best;
+      setActiveBorough(best.borough,{lng:ll.lng,lat:ll.lat});
+      anatomyDrawNeeded=true;
+    }
+    else {hoverPt=null;setActiveBorough(null);clearAnatomyText();}
+  }
+});
+map.getCanvas().addEventListener('mouseleave',()=>{
+  ring.style.display='none';
+  revEl.style.setProperty('--x','-999px');
+  revEl.style.setProperty('--y','-999px');
+  hoverPt=null; clearAnatomyText(); clearLsoaHover();
+  hoverPt=null; activeHoverBorough=null; cursorLng=null; cursorLat=null; needsMeshUpdate=true; setActiveBorough(null);
+  clearAnatomyText();
+});
+
+/* ════════════════════════════════════════════════════════
+   ANATOMY TEXT LABELS
+════════════════════════════════════════════════════════ */
+function setText(id, val){
+  const el = document.getElementById(id);
+  if(el) el.textContent = val;
+}
+function updateAnatomyText(pt){
+  const feat=geoIndex.get(pt.code);
+  const name=feat?.properties?.LSOA11NM||feat?.properties?.name||pt.code||'—';
+  setText('ac', pt.code||'—');
+  setText('an', name);
+  setText('flsoa', pt.code||'—');
+  setText('lbl3', fmtCount(pt.videoRaw||0));
+  if(fibreDots.length && pt){
+    const searchR = 0.012;
+    let nearCount=0, nearSum=0;
+    fibreDots.forEach(d=>{
+      const dist=(d.lng-pt.lng)**2+(d.lat-pt.lat)**2;
+      if(dist<searchR*searchR){nearCount++;nearSum+=d.cnt;}
+    });
+    setText('lbl1', nearCount>0?nearSum.toFixed(0)+' premises':'0');
+  } else setText('lbl1','—');
+  setText('lbl2', (pt.pomiRaw||0).toFixed(3)+'%');
+}
+function clearAnatomyText(){
+  setText('ac','—'); setText('an','Move cursor over the map'); setText('flsoa','—');
+  setText('lbl1','—'); setText('lbl2','—'); setText('lbl3','—');
+}
+
+/* ════════════════════════════════════════════════════════
+   3D ANATOMY CANVAS RENDERER (THREE.JS + GLSL VERSION)
+════════════════════════════════════════════════════════ */
+
+const wrap3D = document.getElementById('anatomy-canvas-wrap');
+const savedLayerLabels = document.getElementById('layer-labels');
+wrap3D.innerHTML = ''; // 2D 캔버스 완전 철거
+
+// WebGL 캔버스 생성
+const canvas3D = document.createElement('canvas');
+canvas3D.id = 'anatomy-canvas-webgl';
+canvas3D.style.width = '100%';
+canvas3D.style.height = '100%';
+canvas3D.style.display = 'block';
+wrap3D.appendChild(canvas3D);
+if(savedLayerLabels)wrap3D.appendChild(savedLayerLabels);
+
+// 씬, 카메라
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x06080c, 0.0006);
+
+const camera = new THREE.PerspectiveCamera(45, wrap3D.clientWidth / wrap3D.clientHeight, 1, 10000);
+camera.position.set(0, 800, 1600);
+camera.lookAt(0, 0, 0);
+
+const renderer = new THREE.WebGLRenderer({ canvas: canvas3D, alpha: true, antialias: true });
+renderer.setSize(wrap3D.clientWidth, wrap3D.clientHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+// 마우스 컨트롤
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+
+// 불빛 후처리 (Bloom)
+const renderScene = new THREE.RenderPass(scene, camera);
+const bloomPass = new THREE.UnrealBloomPass(new THREE.Vector2(wrap3D.clientWidth, wrap3D.clientHeight), 2.0, 0.5, 0.1);
+const composer = new THREE.EffectComposer(renderer);
+composer.addPass(renderScene);
+composer.addPass(bloomPass);
+
+// --- 🌟 실제 데이터 로드 및 3단 레이어 구축 ---
+let anatomyData = [];
+let mapBounds = { W: -0.4905, E: 0.2766, S: 51.2974, N: 51.6809 };
+
+// 🌟 전역 Uniforms: 마우스 위치를 셰이더로 전달하는 파이프라인
+const shaderUniforms = {
+  uHoverPos: { value: new THREE.Vector2(0, 0) },
+  uHoverForce: { value: 0.0 } // 마우스가 올라갔을 때만 지형이 솟아오르게 하는 스위치
+};
+
+// 1. JSON 데이터 불러오기
+// ── 데이터 기반 3D 메시 구축 (JSON 의존 제거) ──
+const MESH_SIZE = 1200;
+const MESH_SEG = 80;
+const SAMPLE_R = 0.03; // ~2km
+
+// Layer 1: 파티클
+function createCircleTexture(){
+  const c=document.createElement('canvas');
+  c.width=64; c.height=64;
+  const ctx=c.getContext('2d');
+  const g=ctx.createRadialGradient(32,32,0,32,32,32);
+  g.addColorStop(0,'rgba(255,255,255,1)');
+  g.addColorStop(0.4,'rgba(255,255,255,0.8)');
+  g.addColorStop(1,'rgba(255,255,255,0)');
+  ctx.fillStyle=g;
+  ctx.fillRect(0,0,64,64);
+  const tex=new THREE.CanvasTexture(c);
+  return tex;
+}
+const maxParticles = 20000;
+const l1Geo = new THREE.BufferGeometry();
+const l1Pos = new Float32Array(maxParticles * 3);
+const l1Col = new Float32Array(maxParticles * 3);
+l1Geo.setAttribute('position', new THREE.BufferAttribute(l1Pos, 3));
+l1Geo.setAttribute('color', new THREE.BufferAttribute(l1Col, 3));
+
+const l1Mat = new THREE.PointsMaterial({
+  size: 20, sizeAttenuation: true, vertexColors: true, transparent: true, opacity: 0.8,
+  blending: THREE.AdditiveBlending, depthWrite: false
+});
+
+const layer1_particles = new THREE.Points(l1Geo, l1Mat);
+layer1_particles.position.y = -450;
+scene.add(layer1_particles);
+
+// Layer 2: Video wireframe
+const l2Geo = new THREE.PlaneGeometry(MESH_SIZE, MESH_SIZE, MESH_SEG, MESH_SEG);
+l2Geo.rotateX(-Math.PI / 2);
+const wireMat2 = new THREE.MeshBasicMaterial({
+  color: 0xa78bfa, wireframe: true, transparent: true, opacity: 0.25,
+  blending: THREE.AdditiveBlending
+});
+const layer2_video = new THREE.Mesh(l2Geo, wireMat2);
+layer2_video.position.y = -100;
+scene.add(layer2_video);
+
+// Layer 3: Online consult wireframe
+const l3Geo = new THREE.PlaneGeometry(MESH_SIZE, MESH_SIZE, MESH_SEG, MESH_SEG);
+l3Geo.rotateX(-Math.PI / 2);
+const wireMat3 = new THREE.MeshBasicMaterial({
+  color: 0x00ffcc, wireframe: true, transparent: true, opacity: 0.15,
+  blending: THREE.AdditiveBlending
+});
+const layer3_online = new THREE.Mesh(l3Geo, wireMat3);
+layer3_online.position.y = 200;
+scene.add(layer3_online);
+
+// L3 필드 찾기 헬퍼
+function getL3field(){
+  if(!lyrCSV[3]) return null;
+  const sample = lyrCSV[3].values().next().value;
+  if(!sample) return null;
+  return Object.keys(sample).find(k=>k!=='LSOA_CODE'&&!isNaN(parseFloat(sample[k]))) || null;
+}
+
+function boroughPointsForCursor(cLng,cLat){
+  if(!joined.length)return {points:[], center:{lng:cLng,lat:cLat}, scale:SAMPLE_R, borough:null};
+  let best=null,bd=Infinity;
+  for(const p of joined){const d=(p.lng-cLng)**2+(p.lat-cLat)**2;if(d<bd){bd=d;best=p;}}
+  const borough=best?.borough||null;
+  const points=borough?joined.filter(p=>p.borough===borough):joined.filter(p=>Math.hypot(p.lng-cLng,p.lat-cLat)<SAMPLE_R);
+  const src=points.length?points:[best].filter(Boolean);
+  let w=Infinity,e=-Infinity,s=Infinity,n=-Infinity;
+  src.forEach(p=>{if(p.lng<w)w=p.lng;if(p.lng>e)e=p.lng;if(p.lat<s)s=p.lat;if(p.lat>n)n=p.lat;});
+  const span=Math.max(e-w,n-s,0.012);
+  return {points:src, center:{lng:(w+e)/2,lat:(s+n)/2}, scale:span*0.62, borough};
+}
+
+// ── 커서 위치 기반 메시 업데이트 ──
+function updateAnatomyMeshes(cLng, cLat){
+  if(cLng===null || cLat===null){
+    // 커서 없음: 메시 평탄화
+    flattenPlane(l2Geo); flattenPlane(l3Geo); clearParticles();
+    return;
+  }
+
+  const scope=boroughPointsForCursor(cLng,cLat);
+  activeHoverBorough=scope.borough;
+  const nearby = [];
+  scope.points.forEach(p => {
+    const dlng=p.lng-scope.center.lng, dlat=p.lat-scope.center.lat;
+    const localX = (dlng/scope.scale) * (MESH_SIZE/2);
+    const localZ = -(dlat/scope.scale) * (MESH_SIZE/2);
+    nearby.push({localX, localZ, l2v:p.pomiRaw||0, l3v:p.videoRaw||0, dist:Math.hypot(p.lng-cLng,p.lat-cLat), code:p.code, lng:p.lng, lat:p.lat});
+  });
+
+  nearby.forEach(n=>{
+    const pomiRange=Math.max(1e-6,pomiVisualMax-pomiVisualMin);
+    const pomiT=n.l2v>0?Math.max(0,Math.min(1,(n.l2v-pomiVisualMin)/pomiRange)):0;
+    const l2Raw=Math.pow(pomiT,0.82);
+    const l3Raw=videoVisualMax>0?terrainNorm(n.l3v,videoVisualMax):0;
+    n.l2n=l2Raw>0?VERTICAL_MIN_RISE+(1-VERTICAL_MIN_RISE)*l2Raw:0;
+    n.l3n=l3Raw>0?VERTICAL_MIN_RISE+(1-VERTICAL_MIN_RISE)*l3Raw:0;
+  });
+
+  updatePlaneFromData(l2Geo, nearby, 'l2n', VERTICAL_MID_HEIGHT);
+  updatePlaneFromData(l3Geo, nearby, 'l3n', VERTICAL_TOP_HEIGHT);
+
+  updateParticlesFromCursor(cLng, cLat, scope);
+  syncWireHoverLayer();
+}
+
+function updatePlaneFromData(geo, nearby, field, heightScale){
+  const pos = geo.attributes.position;
+  for(let i=0; i<pos.count; i++){
+    const vx=pos.getX(i), vz=pos.getZ(i);
+    let wSum=0, vSum=0;
+    for(const n of nearby){
+      const dx=vx-n.localX, dz=vz-n.localZ;
+      const dist=Math.sqrt(dx*dx+dz*dz)+0.1;
+      if(dist<170){
+        const w=1/Math.pow(dist,2.25);
+        wSum+=w; vSum+=w*n[field];
+      }
+    }
+    pos.setY(i, wSum>0 ? (vSum/wSum)*heightScale : 0);
+  }
+  pos.needsUpdate=true;
+  geo.computeVertexNormals();
+}
+
+function flattenPlane(geo){
+  const pos=geo.attributes.position;
+  for(let i=0;i<pos.count;i++) pos.setY(i,0);
+  pos.needsUpdate=true;
+}
+
+function updateParticlesFromCursor(cLng, cLat, scope=null){
+  const nearDots = [];
+  const sr = scope?.scale || SAMPLE_R;
+  const center = scope?.center || {lng:cLng,lat:cLat};
+  for(let i = 0; i < fibreDots.length; i++){
+    const d = fibreDots[i];
+    const dlng = d.lng - center.lng, dlat = d.lat - center.lat;
+    const dist = Math.sqrt(dlng*dlng + dlat*dlat);
+    if(dist < sr){
+      nearDots.push({
+        x: (dlng/sr) * (MESH_SIZE/2),
+        z: -(dlat/sr) * (MESH_SIZE/2),
+        n: d.n,
+        cnt: d.cnt
+      });
+    }
+  }
+  
+  const count = Math.min(nearDots.length, maxParticles);
+  for(let i = 0; i < maxParticles; i++){
+    if(i < count){
+      const d = nearDots[i];
+      l1Pos[i*3]   = d.x;
+      l1Pos[i*3+1] = d.n * 100;
+      l1Pos[i*3+2] = d.z;
+      // 기존과 동일한 빨강/주황 컬러
+      const intensity = 0.3 + d.n * 0.7;
+      l1Col[i*3]   = 1.0;
+      l1Col[i*3+1] = 0.2 * intensity;
+      l1Col[i*3+2] = 0.3 * intensity;
+    } else {
+      l1Pos[i*3] = 0; l1Pos[i*3+1] = -9999; l1Pos[i*3+2] = 0;
+      l1Col[i*3] = 0; l1Col[i*3+1] = 0; l1Col[i*3+2] = 0;
+    }
+  }
+  l1Geo.attributes.position.needsUpdate = true;
+  l1Geo.attributes.color.needsUpdate = true;
+  l1Geo.setDrawRange(0, count);
+}
+
+
+function resizeAnatomy() {
+  if(!camera || !renderer) return;
+  camera.aspect = wrap3D.clientWidth / wrap3D.clientHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(wrap3D.clientWidth, wrap3D.clientHeight);
+  if(composer) composer.setSize(wrap3D.clientWidth, wrap3D.clientHeight);
+}
+function animateGL() {
+  requestAnimationFrame(animateGL);
+  if(typeof controls !== 'undefined') controls.update();
+  scene.rotation.y += 0.001; 
+
+  // 좌측 지도의 hoverPt(마우스 위치) 데이터를 가로채서 셰이더에 꽂아넣기!
+  // 커서 위치 기반 메시 실시간 업데이트
+  if(needsMeshUpdate){
+    needsMeshUpdate=false;
+    if(cursorLng!==null && cursorLat!==null){
+      // 약 300m 이상 이동 시에만 리빌드 (성능)
+      if(lastUpdateLng===null || Math.abs(cursorLng-lastUpdateLng)>0.003 || Math.abs(cursorLat-lastUpdateLat)>0.003){
+        lastUpdateLng=cursorLng; lastUpdateLat=cursorLat;
+        updateAnatomyMeshes(cursorLng, cursorLat);
+      }
+    } else {
+      lastUpdateLng=null; lastUpdateLat=null;
+      updateAnatomyMeshes(null, null);
+    }
+  }
+
+  composer.render();
+}
+animateGL();
+
+/* ════════════════════════════════════════════════════════
+   MESH + DECK RENDER
+════════════════════════════════════════════════════════ */
+function buildMesh(pts,cellDeg,smoothN){
+  if(!pts.length)return{edges:[],mn:0,mx:1};
+  let W2=Infinity,E2=-Infinity,S2=Infinity,N2=-Infinity;
+  pts.forEach(p=>{if(p.lng<W2)W2=p.lng;if(p.lng>E2)E2=p.lng;if(p.lat<S2)S2=p.lat;if(p.lat>N2)N2=p.lat;});
+  if(boroughGeoJSON?.features?.length){
+    (boroughGeoJSON.features||[]).forEach(f=>{
+      flatCoords(f.geometry).forEach(c=>{
+        if(c[0]<W2)W2=c[0];if(c[0]>E2)E2=c[0];
+        if(c[1]<S2)S2=c[1];if(c[1]>N2)N2=c[1];
+      });
+    });
+  }
+  const pad=cellDeg*2;
+  W2-=pad;E2+=pad;S2-=pad;N2+=pad;
+  const cols=Math.max(4,Math.round((E2-W2)/cellDeg)+1);
+  const rows=Math.max(4,Math.round((N2-S2)/cellDeg)+1);
+  const dL=(E2-W2)/(cols-1),dA=(N2-S2)/(rows-1);
+  const g=new Float32Array(rows*cols).fill(0),w=new Float32Array(rows*cols).fill(0);
+  const nearestD=new Float32Array(rows*cols).fill(Infinity);
+  const nearestCode=new Array(rows*cols).fill(null);
+  pts.forEach(p=>{
+    const ci=(p.lng-W2)/dL,ri=(p.lat-S2)/dA;
+    const r0=Math.max(0,Math.floor(ri)-WIRE_INFLUENCE_CELLS),r1=Math.min(rows-1,Math.ceil(ri)+WIRE_INFLUENCE_CELLS);
+    const c0=Math.max(0,Math.floor(ci)-WIRE_INFLUENCE_CELLS),c1=Math.min(cols-1,Math.ceil(ci)+WIRE_INFLUENCE_CELLS);
+    for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++){
+      const idx=r*cols+c;
+      const d=((c*dL)-(p.lng-W2))**2+((r*dA)-(p.lat-S2))**2+1e-12;
+      const wt=1/d;g[idx]+=wt*p.value;w[idx]+=wt;
+      if(d<nearestD[idx]){nearestD[idx]=d;nearestCode[idx]=p.code;}
+    }
+  });
+  for(let i=0;i<g.length;i++)g[i]=w[i]>0?g[i]/w[i]:0;
+  for(let pass=0;pass<smoothN;pass++){
+    const t=g.slice();
+    for(let r=1;r<rows-1;r++)for(let c=1;c<cols-1;c++){
+      const idx=r*cols+c;
+      t[idx]=g[(r-1)*cols+c-1]*.05+g[(r-1)*cols+c]*.12+g[(r-1)*cols+c+1]*.05+
+             g[r*cols+c-1]*.12+g[idx]*.32+g[r*cols+c+1]*.12+
+             g[(r+1)*cols+c-1]*.05+g[(r+1)*cols+c]*.12+g[(r+1)*cols+c+1]*.05;
+    }
+    g.set(t);
+  }
+  let mn=Infinity,mx=-Infinity;const positive=[];
+  for(let i=0;i<g.length;i++){if(g[i]<mn)mn=g[i];if(g[i]>mx)mx=g[i];if(g[i]>0)positive.push(g[i]);}
+  gMin=mn;gMax=mx;terrainVisualMax=quantile(positive,TERRAIN_CAP_QUANTILE);
+  const verts=[];
+  for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
+    const idx=r*cols+c,lng=W2+c*dL,lat=S2+r*dA;
+    const hasWeight=w[idx]>0;
+    const inside=pointInLondonBoundary(lng,lat);
+    verts.push({lng,lat,value:hasWeight?g[idx]:0,code:nearestCode[idx],valid:inside});
+  }
+  const edges=[];
+  const addEdge=(a,b)=>{if(a.valid&&b.valid)edges.push({a,b});};
+  for(let r=0;r<rows;r++)for(let c=0;c<cols-1;c++)addEdge(verts[r*cols+c],verts[r*cols+c+1]);
+  for(let r=0;r<rows-1;r++)for(let c=0;c<cols;c++)addEdge(verts[r*cols+c],verts[(r+1)*cols+c]);
+  const sideEdges=[], sideSeen=new Set();
+  const maybeAddSide=(r,c)=>{
+    const v=verts[r*cols+c];
+    if(!v.valid)return;
+    if((r+c)%SIDE_WALL_STRIDE!==0)return;
+    const boundary =
+      r===0||c===0||r===rows-1||c===cols-1||
+      !verts[(r-1)*cols+c]?.valid||!verts[(r+1)*cols+c]?.valid||
+      !verts[r*cols+c-1]?.valid||!verts[r*cols+c+1]?.valid;
+    if(!boundary)return;
+    const key=`${r}:${c}`;
+    if(sideSeen.has(key))return;
+    sideSeen.add(key);
+    sideEdges.push({a:v,b:{...v,value:0},side:true});
+  };
+  for(let r=0;r<rows;r++)for(let c=0;c<cols;c++)maybeAddSide(r,c);
+  edges.push(...sideEdges);
+  return{edges,mn,mx};
+}
+
+function boroughForCode(code){return joinedByCode.get(code)?.borough||null;}
+function nearestPointInBorough(borough,lng,lat){
+  let best=null,bd=Infinity;
+  for(const p of joined){
+    if(p.borough!==borough)continue;
+    const d=(p.lng-lng)**2+(p.lat-lat)**2;
+    if(d<bd){bd=d;best=p;}
+  }
+  return best;
+}
+function fmtPct(v){return isFinite(v)?v.toFixed(1)+'%':'—';}
+function fmtCount(v){return isFinite(v)?Math.round(v).toLocaleString():'—';}
+function boroughSummary(name){
+  const pts=joined.filter(p=>p.borough===name);
+  if(!name||!pts.length)return null;
+  const avg=field=>pts.reduce((s,p)=>s+(+p[field]||0),0)/pts.length;
+  const sum=field=>pts.reduce((s,p)=>s+(+p[field]||0),0);
+  const hub=fibreHubData.find(d=>d.name===name);
+  return{
+    name,
+    zones:pts.length,
+    fibre:avg('fibre'),
+    video:Math.round(sum('videoRaw')),
+    online:avg('pomiRaw'),
+    dsal:pts.reduce((s,p)=>s+(p.dsal||0),0)/pts.length,
+    hubCount:hub?.count||0
+  };
+}
+function setBoroughReadout(name){
+  const summary=boroughSummary(name);
+  set('selected-borough',summary?summary.name:'London');
+  set('sz',summary?fmtPct(summary.fibre):'—');
+  set('sm',summary?fmtCount(summary.video):'—');
+  set('sx',summary?fmtPct(summary.online):'—');
+  set('video-callout-value',summary?fmtCount(summary.video)+' records':'—');
+  set('guide-video-number',summary?fmtCount(summary.video)+' records':'—');
+  set('guide-fibre-rate',summary?fmtPct(summary.fibre):'—');
+  set('guide-fibre-premises',summary?summary.hubCount.toLocaleString()+' premises':'—');
+  if(summary){
+    set('lbl1',fmtPct(summary.fibre));
+    set('lbl2',fmtPct(summary.online));
+    set('lbl3',fmtCount(summary.video));
+  }
+}
+
+function updateDataGuides(){
+  const pts=(activeHoverBorough?joined.filter(p=>p.borough===activeHoverBorough):joined).filter(Boolean);
+  const cap=terrainVisualMax||gMax||1;
+  const maxVideo=Math.max(1,...pts.map(p=>+p.videoRaw||0));
+  const terrainHeights=pts.map(p=>terrainShape(p.value,cap)*elevScale);
+  const maxTerrainHeight=Math.max(1,...terrainHeights);
+  const terrainHeightForVideo=(tick)=>{
+    if(tick<=0)return 0;
+    let best=null,bd=Infinity;
+    pts.forEach(p=>{
+      const d=Math.abs((+p.videoRaw||0)-tick);
+      if(d<bd){bd=d;best=p;}
+    });
+    return best?terrainShape(best.value,cap)*elevScale:0;
+  };
+  const topTick=Math.max(500,Math.ceil(maxVideo/500)*500);
+  const midTick=Math.round(maxVideo/2/500)*500;
+  const ticks=Array.from(new Set([0,Math.max(500,midTick),Math.round(maxVideo),topTick])).sort((a,b)=>a-b);
+  const ruler=document.getElementById('terrain-ruler');
+  if(ruler){
+    ruler.style.height=Math.round(Math.min(220,Math.max(132,Math.sqrt(maxTerrainHeight)*13)))+'px';
+    ruler.innerHTML=ticks.map(v=>{
+      const h=v>=topTick?maxTerrainHeight:terrainHeightForVideo(v);
+      const p=Math.max(0,Math.min(1,h/maxTerrainHeight));
+      const current=activeHoverBorough&&Math.abs(v-maxVideo)<=250?' is-current':'';
+      return `<div class="hg-row${current}" style="--p:${p.toFixed(4)}"><div class="hg-line"></div><div class="hg-label">${Math.round(v).toLocaleString()} records</div></div>`;
+    }).join('');
+  }
+  const maxHub=Math.max(1,...fibreHubData.map(d=>d.count||0));
+  const activeHub=activeHoverBorough?fibreHubData.find(d=>d.name===activeHoverBorough):null;
+  const guideRates=[5,10,20,30,45];
+  const closestHubForRate=rate=>{
+    let best=null,bd=Infinity;
+    fibreHubData.forEach(h=>{
+      const summary=boroughSummary(h.name);
+      const d=summary?Math.abs((summary.fibre||0)-rate):Infinity;
+      if(d<bd){bd=d;best=h;}
+    });
+    return best;
+  };
+  const activeSummary=activeHoverBorough?boroughSummary(activeHoverBorough):null;
+  guideRates.forEach((rate,i)=>{
+    const nearest=closestHubForRate(rate);
+    const count=nearest?.count||0;
+    const diameter=Math.round(Math.min(116,Math.max(38,fibreHubRadiusForCount(count,maxHub)*1.38)));
+    const dot=document.getElementById('cgd'+(i+1));
+    const col=document.getElementById('cgcol'+(i+1));
+    set('cgp'+(i+1),Math.round(rate)+'%');
+    set('cg'+(i+1),count.toLocaleString()+' premises');
+    if(dot)dot.style.setProperty('--d',diameter+'px');
+    if(col)col.classList.toggle('is-current',!!activeSummary&&Math.abs(rate-activeSummary.fibre)===Math.min(...guideRates.map(v=>Math.abs(v-activeSummary.fibre))));
+  });
+}
+function updateGuideVisibility(){
+  const zone=document.getElementById('map-zone');
+  if(!zone||!map)return;
+  zone.classList.toggle('guides-on',!!activeHoverBorough&&map.getZoom()>10.1);
+}
+function boroughFeatureByName(name){
+  return (boroughGeoJSON?.features||[]).find(f=>(f.properties?.name||f.properties?.NAME||f.properties?.BOROUGH||'').trim()===name)||null;
+}
+function boroughBounds(name){
+  const feat=boroughFeatureByName(name);
+  if(!feat)return null;
+  const coords=flatCoords(feat.geometry);
+  if(!coords.length)return null;
+  const bounds=new mapboxgl.LngLatBounds(coords[0],coords[0]);
+  coords.forEach(c=>bounds.extend(c));
+  return bounds;
+}
+function boroughCentroidFromFeature(name){
+  const feat=boroughFeatureByName(name);
+  return feat?featureCentroid(feat):null;
+}
+function zoomToBorough(name){
+  const bounds=boroughBounds(name);
+  if(!bounds)return;
+  map.fitBounds(bounds,{
+    padding:{top:205,right:205,bottom:205,left:205},
+    pitch:64,
+    bearing:map.getBearing(),
+    maxZoom:10.8,
+    duration:1100
+  });
+}
+function setActiveBorough(name,opts={}){
+  activeHoverBorough=name||null;
+  if(!name){setBoroughReadout(null);syncWireHoverLayer();updateDataGuides();updateGuideVisibility();return;}
+  const c=opts.lng!==undefined?{lng:opts.lng,lat:opts.lat}:boroughCentroidFromFeature(name);
+  if(c){
+    cursorLng=c.lng;cursorLat=c.lat;
+    const pt=nearestPointInBorough(name,c.lng,c.lat);
+    if(pt){hoverPt=pt;updateAnatomyText(pt);}
+  }
+  setBoroughReadout(name);
+  syncWireHoverLayer();
+  needsMeshUpdate=true;
+  updateDataGuides();
+  updateGuideVisibility();
+  if(opts.zoom)zoomToBorough(name);
+}
+function currentDeckLayers(){return [wireBaseLayer,boroughBoundaryLayer,boundaryLayer,boroughLabelLayer,makeWireHoverLayer(),fibreHubLayer].filter(Boolean);}
+function networkFilterFor(role,prop){
+  return activeHoverBorough?['all',['==',['get','role'],role],['==',['get',prop],activeHoverBorough]]:['all',['==',['get','role'],role],['==',['get',prop],'__none__']];
+}
+function syncFibreNetworkFilter(){
+  if(!revealReady||!revealMap?.getLayer)return;
+  const borough=activeHoverBorough||'__none__';
+  ['fibre-network-link-glow','fibre-network-links'].forEach(id=>{if(revealMap.getLayer(id))revealMap.setFilter(id,['==',['get','borough'],borough]);});
+  ['fibre-network-leaves-glow','fibre-network-leaves'].forEach(id=>{if(revealMap.getLayer(id))revealMap.setFilter(id,networkFilterFor('leaf','borough'));});
+  ['fibre-network-hubs-backplate','fibre-network-hubs-glow','fibre-network-hubs','fibre-network-hubs-symbol','fibre-network-hubs-highlight'].forEach(id=>{if(revealMap.getLayer(id))revealMap.setFilter(id,['==',['get','role'],'__hidden__']);});
+}
+function syncWireHoverLayer(){syncFibreHubLayer();if(wireBaseLayer)overlay.setProps({layers:currentDeckLayers()});syncFibreNetworkFilter();}
+function syncFibreHubLayer(){
+  const data=activeHoverBorough?fibreHubData.filter(d=>d.name===activeHoverBorough):[];
+  fibreHubGlowLayer=data.length?new deck.ScatterplotLayer({
+    id:'fibre-hub-sphere-glow',
+    data,
+    getPosition:d=>[d.lng,d.lat,d.z+22],
+    getRadius:d=>d.radius*1.28,
+    radiusUnits:'pixels',
+    radiusMinPixels:28,
+    radiusMaxPixels:112,
+    filled:true,
+    stroked:false,
+    getFillColor:[255,23,56,118],
+    getLineColor:[255,23,56,0],
+    getLineWidth:0,
+    lineWidthUnits:'pixels',
+    pickable:false
+  }):null;
+  fibreHubLayer=data.length?new deck.IconLayer({
+    id:'fibre-hub-spheres',
+    data,
+    getPosition:d=>[d.lng,d.lat,d.z+30],
+    iconAtlas:getHubSphereAtlas(),
+    iconMapping:{hub:{x:0,y:0,width:128,height:128,mask:false}},
+    getIcon:()=> 'hub',
+    getSize:d=>d.radius*2,
+    sizeUnits:'pixels',
+    sizeMinPixels:34,
+    sizeMaxPixels:128,
+    billboard:true,
+    getColor:[255,255,255,255],
+    pickable:false
+  }):null;
+  if(wireBaseLayer)overlay.setProps({layers:currentDeckLayers()});
+}
+function makeWireHoverLayer(){
+  if(!activeHoverBorough||!wireData.length)return null;
+  const data=wireData.filter(d=>!d.side&&d.boroughs.includes(activeHoverBorough));
+  return new deck.LineLayer({
+    id:'wire-hover',data,
+    getSourcePosition:d=>d.sp,getTargetPosition:d=>d.tp,
+    getColor:[132,155,255,105],getWidth:0.85,widthUnits:'pixels',pickable:false
+  });
+}
+
+
+function showPopup(lngLat, code, name, pt){
+  const popup = document.getElementById('popup');
+  const point = map.project(lngLat);
+  popup.style.display = 'block';
+  popup.style.left = (point.x + 20) + 'px';
+  popup.style.top = (point.y - 60) + 'px';
+
+  document.getElementById('pop-name').textContent = name;
+  document.getElementById('pop-code').textContent = code;
+  document.getElementById('pop-dsal').textContent = (pt.dsal !== undefined ? (pt.dsal*100).toFixed(1) : pt.value?.toFixed(1)) + '%';
+
+  // 각 레이어 값 + 바
+  const maxF=100, maxV=50, maxO=30; // 대략적 최대값 (바 스케일용)
+  document.getElementById('pop-v1').textContent = (pt.fibre||0).toFixed(1) + '%';
+  document.getElementById('pop-bar1').style.width = Math.min(100,(pt.fibre||0)/maxF*100) + '%';
+
+  document.getElementById('pop-v2').textContent = (pt.value||0).toFixed(2) + '%';
+  document.getElementById('pop-bar2').style.width = Math.min(100,(pt.value||0)/maxV*100) + '%';
+
+  document.getElementById('pop-v3').textContent = (pt.online||0).toFixed(2) + '%';
+  document.getElementById('pop-bar3').style.width = Math.min(100,(pt.online||0)/maxO*100) + '%';
+  
+  
+}
+
+function render(){
+  if(!joined.length)return;
+  const{edges,mn,mx}=buildMesh(joined,gridMeters/111320,smoothPasses);
+  const s=SCHEMES[scheme],cap=terrainVisualMax||mx||1;
+  const visual=v=>terrainShape(v,cap);
+  const visualMax=visual(cap)||1;
+  const boroughStats=new Map();
+  joined.forEach(p=>{
+    if(!p.borough)return;
+    const item=boroughStats.get(p.borough)||{sum:0,count:0};
+    item.sum+=p.value;
+    item.count++;
+    boroughStats.set(p.borough,item);
+  });
+  const col=(v,a)=>{
+    const t=Math.max(0,Math.min(1,visual(v)/visualMax));
+    const stops=[
+      {t:0.00,c:[24,112,96]},
+      {t:0.38,c:[0,220,155]},
+      {t:0.72,c:[0,255,204]},
+      {t:1.00,c:[205,255,246]}
+    ];
+    let lo=stops[0],hi=stops[stops.length-1];
+    for(let i=1;i<stops.length;i++){if(t<=stops[i].t){lo=stops[i-1];hi=stops[i];break;}}
+    const k=(t-lo.t)/Math.max(hi.t-lo.t,1e-6);
+    return[
+      Math.round(lo.c[0]*(1-k)+hi.c[0]*k),
+      Math.round(lo.c[1]*(1-k)+hi.c[1]*k),
+      Math.round(lo.c[2]*(1-k)+hi.c[2]*k),
+      Math.round(a*255)
+    ];
+  };
+  wireData=edges.map(e=>{
+    const sv=visual(e.a.value),tv=visual(e.b.value),mv=visual((e.a.value+e.b.value)/2);
+    const bNames=[boroughForCode(e.a.code),boroughForCode(e.b.code)].filter(Boolean);
+    return{sp:[e.a.lng,e.a.lat,sv*elevScale],tp:[e.b.lng,e.b.lat,tv*elevScale],v:(e.a.value+e.b.value)/2,vis:mv,lng:(e.a.lng+e.b.lng)/2,lat:(e.a.lat+e.b.lat)/2,codes:[e.a.code,e.b.code].filter(Boolean),boroughs:bNames,side:!!e.side};
+  });
+  wireBaseLayer=new deck.LineLayer({
+    id:'wire',data:wireData,
+    getSourcePosition:d=>d.sp,getTargetPosition:d=>d.tp,
+    getColor:d=>d.side?[0,255,204,54]:col(d.v,wireOpacity*(0.32+0.42*Math.max(0,Math.min(1,d.vis/visualMax)))),
+    getWidth:d=>d.side?0.42:(0.38+Math.max(0,Math.min(1,d.vis/visualMax))*0.82),
+    widthUnits:'pixels',pickable:true,
+    onHover:({object})=>{document.getElementById('tt').style.display='none';if(object){cursorLng=object.lng;cursorLat=object.lat;const code=object.codes?.[0];activeHoverBorough=code?boroughForCode(code):activeHoverBorough;syncWireHoverLayer();}},
+    updateTriggers:{getColor:[scheme,wireOpacity,cap],getWidth:[cap]},
+  });
+  const boroughLabelData=(boroughGeoJSON?.features||[]).map(f=>{
+    const name=(f.properties?.name||f.properties?.NAME||f.properties?.BOROUGH||'').trim();
+    const c=featureCentroid(f),stat=boroughStats.get(name);
+    if(!name||!c||!stat)return null;
+    const avg=stat.sum/stat.count;
+    return {name,lng:c.lng,lat:c.lat,z:visual(avg)*elevScale+18};
+  }).filter(Boolean);
+  const makeBoroughBoundaryLines=()=>{
+    const lines=[];
+    (boroughGeoJSON?.features||[]).forEach(f=>{
+      const name=(f.properties?.name||f.properties?.NAME||f.properties?.BOROUGH||'').trim();
+      const stat=boroughStats.get(name);
+      const avg=stat&&stat.count?stat.sum/stat.count:0;
+      const z=visual(avg)*elevScale+10;
+      const g=f.geometry;
+      const polys=g?.type==='Polygon'?[g.coordinates]:(g?.type==='MultiPolygon'?g.coordinates:[]);
+      polys.forEach(poly=>poly.forEach(ring=>{
+        for(let i=1;i<ring.length;i++){
+          const a=ring[i-1],b=ring[i];
+          lines.push({sp:[a[0],a[1],z],tp:[b[0],b[1],z]});
+        }
+      }));
+    });
+    return lines;
+  };
+  const boroughBoundaryData=makeBoroughBoundaryLines();
+  boroughBoundaryLayer=boroughBoundaryData.length?new deck.LineLayer({
+    id:'borough-boundary-wire',data:boroughBoundaryData,
+    getSourcePosition:d=>d.sp,getTargetPosition:d=>d.tp,
+    getColor:[125,233,215,74],
+    getWidth:0.92,
+    widthUnits:'pixels',
+    pickable:false
+  }):null;
+  boroughLabelLayer=boroughLabelData.length?new deck.TextLayer({
+    id:'borough-labels',data:boroughLabelData,pickable:false,
+    getPosition:d=>[d.lng,d.lat,d.z],
+    getText:d=>d.name,
+    getSize:10.5,
+    sizeUnits:'pixels',
+    getColor:[205,255,246,178],
+    getTextAnchor:'middle',
+    getAlignmentBaseline:'center',
+    fontFamily:'Share Tech Mono, monospace',
+    background:false
+  }):null;
+  const londonBoundaryWireData=(londonBoundaryData.features||[]).map(f=>{
+    const c=f.geometry?.coordinates||[];
+    return c.length>=2?{sp:[c[0][0],c[0][1],22],tp:[c[1][0],c[1][1],22]}:null;
+  }).filter(Boolean);
+  boundaryLayer=londonBoundaryWireData.length?new deck.LineLayer({
+    id:'london-boundary',data:londonBoundaryWireData,
+    getSourcePosition:d=>d.sp,getTargetPosition:d=>d.tp,
+    getColor:[255,122,68,128],
+    getWidth:1.15,
+    widthUnits:'pixels',
+    pickable:false
+  }):null;
+  overlay.setProps({layers:currentDeckLayers()});
+  drawLegend();
+}
+
+
+/* ════════════════════════════════════════════════════════
+   JOIN
+════════════════════════════════════════════════════════ */
+function doJoin(){
+  const gk=document.getElementById('gk').value.trim()||DEFAULTS.GK;
+  const hf=document.getElementById('fs').value||DEFAULTS.HF;
+  if(!geojsonRaw||!lyrCSV[1]){setBadge('jb','err','Load both files first');return;}
+  lyrField[1]=hf;
+  let matched=0,missing=0;const pts=[];
+  geoIndex.clear();
+  lsoaFeatureIdByCode.clear();
+  (geojsonRaw.features||[]).forEach((f,i)=>{
+    if(!f.geometry)return;
+    f.id=i;
+    const code=(f.properties?.[gk]||f.properties?.LSOA11CD||f.properties?.lsoa_code||'').trim();
+    if(!code)return;
+    geoIndex.set(code,f);lsoaFeatureIdByCode.set(code,i);
+    const c=featureCentroid(f);if(!c)return;
+    if(londonMaskReady&&!pointInLondonBoundary(c.lng,c.lat))return;
+    const row=lyrCSV[1].get(code);
+    const pomiRow=lyrCSV[2]?lyrCSV[2].get(code):null;
+    let videoRaw=row?parseFloat(row[hf]):0;
+    if(!row||isNaN(videoRaw)){videoRaw=0;missing++;}else matched++;
+    let pomiRaw=pomiRow?parseFloat(pomiRow.POMI_2019_PCT):0;
+    if(isNaN(pomiRaw))pomiRaw=0;
+    const fibreRaw=row?parseFloat(row.FIBRE_2018_PERCENT):0;
+    const borough=(row?.BOROUGH||pomiRow?.BOROUGH||'').trim();
+    pts.push({lng:c.lng,lat:c.lat,value:videoRaw,videoRaw,pomiRaw,code,borough,total:0,online:pomiRaw,fibre:isNaN(fibreRaw)?0:fibreRaw});
+  });
+  if(!pts.length){setBadge('jb','err','0 London zones');return;}
+  joined=pts;
+  joinedByCode=new Map(joined.map(p=>[p.code,p]));
+  videoVisualMax=quantile(joined.map(p=>p.videoRaw).filter(v=>v>0),1)||1;
+  const positivePomi=joined.map(p=>p.pomiRaw).filter(v=>v>0);
+  pomiVisualMax=quantile(positivePomi,1)||1;
+  pomiVisualMin=positivePomi.length?quantile(positivePomi,0.04):0;
+  joined.forEach(p=>{
+    const V=videoVisualMax>0?p.videoRaw/videoVisualMax:0;
+    const O=pomiVisualMax>0?p.pomiRaw/pomiVisualMax:0;
+    p.dsal=0.5*V+0.5*O;
+    p.value=p.dsal*100;
+  });
+  setBadge('jb','ok',`✓ ${matched.toLocaleString()} · ${missing} zero / unmatched`);
+  set('af','DSCI');document.getElementById('lt').textContent='DIGITAL SERVICE CONTINUITY';
+  setBoroughReadout(null);
+  let ww=Infinity,ee=-Infinity,ss=Infinity,nn=-Infinity;
+  joined.forEach(p=>{if(p.lng<ww)ww=p.lng;if(p.lng>ee)ee=p.lng;if(p.lat<ss)ss=p.lat;if(p.lat>nn)nn=p.lat;});
+  dataBounds={lW:ww,lE:ee,lS:ss,lN:nn};
+  map.fitBounds([[ww,ss],[ee,nn]],{padding:40,pitch:55,bearing:-15,duration:800});
+  render();
+  setTimeout(()=>{document.getElementById('lmax').textContent=fmtCount(gMax);},60);
+  updateDataGuides();
+}
+
+
+/* ════════════════════════════════════════════════════════
+   LAYER 2 & 3 CSV
+════════════════════════════════════════════════════════ */
+function loadLyrCSV(text,n){
+  try{
+    const{headers,rows}=parseCSV(text);
+    const kc=headers.find(h=>/lsoa.*code|lsoa_code/i.test(h))||headers[0];
+    const m=new Map();rows.forEach(r=>{if(r[kc])m.set(r[kc].trim(),r);});
+    lyrCSV[n]=m;
+    const nf=headers.find(h=>h!==kc&&!isNaN(parseFloat(rows[0]?.[h])))||null;
+    lyrField[n]=nf;
+    if(n===2){const b=document.getElementById('b2badge');if(b){b.textContent='LIVE';b.className='lbl-badge live';}}
+  }catch(err){console.error('Layer CSV error',err);}
+}
+document.getElementById('ci2').addEventListener('change',e=>{if(e.target.files[0])readFile(e.target.files[0],t=>loadLyrCSV(t,2));});
+
+/* ════════════════════════════════════════════════════════
+   HELPERS
+════════════════════════════════════════════════════════ */
+function drawLegend(){
+  const c=document.getElementById('lgc');c.width=c.offsetWidth||130;
+  const ctx=c.getContext('2d'),s=SCHEMES[scheme];
+  const g=ctx.createLinearGradient(0,0,c.width,0);
+  g.addColorStop(0,`rgb(${s.lo})`);g.addColorStop(1,`rgb(${s.hi})`);
+  ctx.fillStyle=g;ctx.fillRect(0,0,c.width,5);
+}
+function flatCoords(geom){const o=[];if(!geom?.coordinates)return o;const ex=a=>{if(!Array.isArray(a))return;if(typeof a[0]==='number'){o.push(a);return;}a.forEach(ex);};ex(geom.coordinates);return o;}
+function featureCentroid(feature){const coords=flatCoords(feature.geometry);if(!coords.length)return null;return{lng:coords.reduce((s,c)=>s+c[0],0)/coords.length,lat:coords.reduce((s,c)=>s+c[1],0)/coords.length};}
+function quantile(values,q){if(!values.length)return 1;const a=values.slice().sort((x,y)=>x-y);const i=Math.min(a.length-1,Math.max(0,Math.floor((a.length-1)*q)));return a[i]||1;}
+function terrainNorm(v,cap){
+  if(!isFinite(v)||v<=0)return 0;
+  const c=Math.max(cap||1,1e-6);
+  const t=Math.max(0,Math.min(1,v/c));
+  const shaped=Math.pow(t,TERRAIN_GAMMA);
+  const peakBoost=1+0.5*t;
+  return shaped*peakBoost;
+}
+function terrainShape(v,cap){return terrainNorm(v,cap)*Math.max(cap||1,1e-6);}
+function fibreHubRadiusForCount(count,maxCount){
+  const t=Math.sqrt(Math.max(0,Math.min(1,(+count||0)/Math.max(maxCount||1,1))));
+  return FIBRE_HUB_RADIUS_MIN + t*FIBRE_HUB_RADIUS_RANGE;
+}
+let hubSphereAtlas = null;
+function getHubSphereAtlas(){
+  if(hubSphereAtlas)return hubSphereAtlas;
+  const c=document.createElement('canvas');
+  c.width=128;c.height=128;
+  const ctx=c.getContext('2d');
+  const glow=ctx.createRadialGradient(64,64,8,64,64,64);
+  glow.addColorStop(0,'rgba(255,23,56,0.92)');
+  glow.addColorStop(0.46,'rgba(255,23,56,0.42)');
+  glow.addColorStop(1,'rgba(255,23,56,0)');
+  ctx.fillStyle=glow;ctx.fillRect(0,0,128,128);
+  const shadow=ctx.createRadialGradient(71,75,8,71,75,42);
+  shadow.addColorStop(0,'rgba(255,23,56,0.96)');
+  shadow.addColorStop(0.52,'rgba(255,23,56,0.88)');
+  shadow.addColorStop(0.78,'rgba(86,0,12,0.94)');
+  shadow.addColorStop(1,'rgba(86,0,12,0)');
+  ctx.fillStyle=shadow;
+  ctx.beginPath();ctx.arc(64,64,38,0,Math.PI*2);ctx.fill();
+  const sphere=ctx.createRadialGradient(49,43,3,64,64,38);
+  sphere.addColorStop(0,'rgba(255,245,247,1)');
+  sphere.addColorStop(0.16,'rgba(255,172,184,1)');
+  sphere.addColorStop(0.42,'rgba(255,55,82,1)');
+  sphere.addColorStop(0.72,'rgba(214,9,37,1)');
+  sphere.addColorStop(1,'rgba(70,0,10,1)');
+  ctx.fillStyle=sphere;
+  ctx.beginPath();ctx.arc(64,64,34,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='rgba(255,255,255,0.72)';
+  ctx.beginPath();ctx.ellipse(50,44,8,5,-0.45,0,Math.PI*2);ctx.fill();
+  hubSphereAtlas=c;
+  return hubSphereAtlas;
+}
+function maskKey(x,y){return x+','+y;}
+function ringBBox(ring){let w=Infinity,e=-Infinity,s=Infinity,n=-Infinity;ring.forEach(p=>{if(p[0]<w)w=p[0];if(p[0]>e)e=p[0];if(p[1]<s)s=p[1];if(p[1]>n)n=p[1];});return{w,e,s,n};}
+function pointInRing(lng,lat,ring){let inside=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const xi=ring[i][0],yi=ring[i][1],xj=ring[j][0],yj=ring[j][1];const hit=((yi>lat)!==(yj>lat))&&(lng<(xj-xi)*(lat-yi)/((yj-yi)||1e-12)+xi);if(hit)inside=!inside;}return inside;}
+function buildLondonMaskIndex(gj){londonMaskIndex.clear();(gj.features||[]).forEach(f=>{const g=f.geometry;if(!g)return;const polys=g.type==='Polygon'?[g.coordinates]:(g.type==='MultiPolygon'?g.coordinates:[]);polys.forEach(poly=>{const outer=poly[0];if(!outer||outer.length<3)return;const bbox=ringBBox(outer);const item={outer,holes:poly.slice(1),bbox};const x0=Math.floor(bbox.w/LONDON_MASK_CELL),x1=Math.floor(bbox.e/LONDON_MASK_CELL),y0=Math.floor(bbox.s/LONDON_MASK_CELL),y1=Math.floor(bbox.n/LONDON_MASK_CELL);for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++){const key=maskKey(x,y);if(!londonMaskIndex.has(key))londonMaskIndex.set(key,[]);londonMaskIndex.get(key).push(item);}});});londonMaskReady=londonMaskIndex.size>0;}
+function pointInLondonBoundary(lng,lat){if(!londonMaskReady)return true;const bucket=londonMaskIndex.get(maskKey(Math.floor(lng/LONDON_MASK_CELL),Math.floor(lat/LONDON_MASK_CELL)));if(!bucket)return false;for(const p of bucket){const b=p.bbox;if(lng<b.w||lng>b.e||lat<b.s||lat>b.n)continue;if(pointInRing(lng,lat,p.outer)&&!p.holes.some(h=>pointInRing(lng,lat,h)))return true;}return false;}
+function segmentInsideLondon(a,b){for(let i=0;i<=2;i++){const t=i/2;if(!pointInLondonBoundary(a.lng+(b.lng-a.lng)*t,a.lat+(b.lat-a.lat)*t))return false;}return true;}
+function filterGeoJSONByLondon(gj){if(!gj||!londonMaskReady)return gj;return{...gj,features:(gj.features||[]).filter(f=>{const c=featureCentroid(f);return c&&pointInLondonBoundary(c.lng,c.lat);})};}
+function boundarySegmentKey(a,b){const qa=a.map(v=>Number(v).toFixed(4)).join(','),qb=b.map(v=>Number(v).toFixed(4)).join(',');return qa<qb?qa+'|'+qb:qb+'|'+qa;}
+function buildLondonOuterBoundaryData(gj){const segs=new Map();(gj.features||[]).forEach(f=>{const g=f.geometry;if(!g)return;const polys=g.type==='Polygon'?[g.coordinates]:(g.type==='MultiPolygon'?g.coordinates:[]);polys.forEach(poly=>poly.forEach(ring=>{for(let i=1;i<ring.length;i++){const a=ring[i-1],b=ring[i];const key=boundarySegmentKey(a,b);const prev=segs.get(key);if(prev)prev.count++;else segs.set(key,{count:1,coords:[[a[0],a[1]],[b[0],b[1]]]});}}));});return{type:'FeatureCollection',features:Array.from(segs.values()).filter(s=>s.count===1).map(s=>({type:'Feature',geometry:{type:'LineString',coordinates:s.coords},properties:{}}))};}
+function buildBoroughSpatialIndex(gj){
+  const index=new Map(),boroughs=[];
+  (gj.features||[]).forEach((f,i)=>{
+    const name=(f.properties?.name||f.properties?.NAME||f.properties?.BOROUGH||`Borough ${i+1}`).trim();
+    const center=featureCentroid(f);if(!center)return;
+    const polys=f.geometry?.type==='Polygon'?[f.geometry.coordinates]:(f.geometry?.type==='MultiPolygon'?f.geometry.coordinates:[]);
+    const item={name,center,count:0,samples:[],polys:[]};
+    polys.forEach(poly=>{
+      const outer=poly[0];if(!outer||outer.length<3)return;
+      const bbox=ringBBox(outer),polyItem={outer,holes:poly.slice(1),bbox,borough:item};
+      item.polys.push(polyItem);
+      const x0=Math.floor(bbox.w/LONDON_MASK_CELL),x1=Math.floor(bbox.e/LONDON_MASK_CELL),y0=Math.floor(bbox.s/LONDON_MASK_CELL),y1=Math.floor(bbox.n/LONDON_MASK_CELL);
+      for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++){const key=maskKey(x,y);if(!index.has(key))index.set(key,[]);index.get(key).push(polyItem);}
+    });
+    if(item.polys.length)boroughs.push(item);
+  });
+  return{index,boroughs};
+}
+function findBoroughForPoint(lng,lat,boroughIndex){
+  const bucket=boroughIndex.index.get(maskKey(Math.floor(lng/LONDON_MASK_CELL),Math.floor(lat/LONDON_MASK_CELL)));
+  if(!bucket)return null;
+  for(const p of bucket){
+    const b=p.bbox;if(lng<b.w||lng>b.e||lat<b.s||lat>b.n)continue;
+    if(pointInRing(lng,lat,p.outer)&&!p.holes.some(h=>pointInRing(lng,lat,h)))return p.borough;
+  }
+  return null;
+}
+function curvedNetworkCoords(hub,leaf,index,density){
+  const x0=hub.lng,y0=hub.lat,x1=leaf.lng,y1=leaf.lat;
+  const dx=x1-x0,dy=y1-y0;
+  const dist=Math.hypot(dx,dy)||1e-6;
+  const nx=-dy/dist,ny=dx/dist;
+  const bend=(0.0009+0.0024*density)*(index%2?1:-1)*(0.55+((index*13)%37)/37);
+  const sag=(0.00035+0.0011*density)*(((index*7)%19)/19-0.5);
+  const pts=[];
+  for(let i=0;i<=4;i++){
+    const t=i/4;
+    const wave=Math.sin(Math.PI*t);
+    const ripple=Math.sin(Math.PI*2*t+index*0.37)*0.35;
+    pts.push([
+      x0+dx*t+nx*bend*wave+dx*sag*ripple,
+      y0+dy*t+ny*bend*wave+dy*sag*ripple
+    ]);
+  }
+  return pts;
+}
+function tryBuildFibreNetwork(){
+  fibreNetworkBuildQueued=false;
+  if(fibreNetworkReady||!revealReady||!fibreDotsGeoJSON||!boroughGeoJSON)return;
+  const srcLines=revealMap.getSource('fibre-network-links'),srcNodes=revealMap.getSource('fibre-network-nodes');
+  if(!srcLines||!srcNodes)return;
+  const boroughIndex=buildBoroughSpatialIndex(boroughGeoJSON);
+  const feats=fibreDotsGeoJSON.features||[];
+  for(let i=0;i<feats.length;i++){
+    const c=feats[i].geometry?.coordinates;if(!c)continue;
+    const borough=findBoroughForPoint(c[0],c[1],boroughIndex);if(!borough)continue;
+    borough.count++;
+    if(borough.samples.length<NETWORK_MAX_LINKS_PER_BOROUGH){
+      borough.samples.push({lng:c[0],lat:c[1],i:borough.count});
+    }else{
+      const replaceAt=(borough.count*37+i*17)%borough.count;
+      if(replaceAt<NETWORK_MAX_LINKS_PER_BOROUGH)borough.samples[replaceAt]={lng:c[0],lat:c[1],i:borough.count};
+    }
+  }
+  const active=boroughIndex.boroughs.filter(b=>b.count>0);
+  const maxCount=Math.max(1,...active.map(b=>b.count));
+  const lineFeatures=[],nodeFeatures=[];
+  fibreHubData=[];
+  active.forEach(b=>{
+    const density=Math.pow(b.count/maxCount,0.72);
+    const bw=Math.sqrt(b.count/maxCount);
+    const hubRadius=fibreHubRadiusForCount(b.count,maxCount);
+    const hubPlateRadius=hubRadius*1.12;
+    const hubGlowRadius=hubRadius*2.55;
+    const hubSymbolSize=hubRadius*1.08;
+    const target=Math.min(
+      b.samples.length,
+      Math.max(NETWORK_MIN_LINKS_PER_BOROUGH,Math.round(NETWORK_MIN_LINKS_PER_BOROUGH+(NETWORK_MAX_LINKS_PER_BOROUGH-NETWORK_MIN_LINKS_PER_BOROUGH)*density))
+    );
+    const selected=[];
+    if(target>=b.samples.length)selected.push(...b.samples);
+    else for(let i=0;i<target;i++)selected.push(b.samples[Math.floor(i*(b.samples.length-1)/Math.max(1,target-1))]);
+    nodeFeatures.push({type:'Feature',geometry:{type:'Point',coordinates:[b.center.lng,b.center.lat]},properties:{role:'hub',name:b.name,count:b.count,weight:bw,hubRadius,hubPlateRadius,hubGlowRadius,hubSymbolSize}});
+    fibreHubData.push({
+      name:b.name,
+      count:b.count,
+      lng:b.center.lng,
+      lat:b.center.lat,
+      z:Math.max(42,elevScale*0.18),
+      radius:hubRadius
+    });
+    selected.forEach((s,idx)=>{
+      const local=selected.length>1?idx/(selected.length-1):1;
+      const w=Math.min(1,0.12+density*0.55+Math.sqrt(local)*0.33);
+      lineFeatures.push({type:'Feature',geometry:{type:'LineString',coordinates:curvedNetworkCoords(b.center,s,idx,density)},properties:{borough:b.name,weight:w,density}});
+      nodeFeatures.push({type:'Feature',geometry:{type:'Point',coordinates:[s.lng,s.lat]},properties:{role:'leaf',borough:b.name,weight:w,density}});
+    });
+  });
+  srcLines.setData({type:'FeatureCollection',features:lineFeatures});
+  srcNodes.setData({type:'FeatureCollection',features:nodeFeatures});
+  fibreNetworkReady=true;
+  syncFibreHubLayer();
+  updateDataGuides();
+}
+function scheduleFibreNetworkBuild(){
+  if(fibreNetworkReady||fibreNetworkBuildQueued)return;
+  fibreNetworkBuildQueued=true;
+  setTimeout(tryBuildFibreNetwork,350);
+}
+function setLsoaHoverById(id){if(id===undefined||id===null||!map.getSource('lsoa-polys'))return;if(activeHoverFeatureId!==null){try{map.setFeatureState({source:'lsoa-polys',id:activeHoverFeatureId},{hover:false});}catch(e){}}activeHoverFeatureId=id;try{map.setFeatureState({source:'lsoa-polys',id},{hover:true});}catch(e){}}
+function clearLsoaHover(){if(activeHoverFeatureId!==null&&map.getSource('lsoa-polys')){try{map.setFeatureState({source:'lsoa-polys',id:activeHoverFeatureId},{hover:false});}catch(e){}}activeHoverFeatureId=null;}
+function setBadge(id,t,m){const e=document.getElementById(id);if(e){e.className='badge '+t;e.textContent=m;}}
+function tryEnableJoin(){const ok=!!(geojsonRaw&&lyrCSV[1]);document.getElementById('jbtn').disabled=!ok;if(ok)setBadge('jb','wait','Ready — click Apply & Render');}
+function set(id,v){const e=document.getElementById(id);if(e)e.textContent=v;}
+function parseCSV(text){
+  const lines=text.trim().split(/\r?\n/);
+  const headers=lines[0].split(',').map(h=>h.trim().replace(/^"|"$/g,''));
+  const rows=lines.slice(1).map(l=>{const v=l.split(',');const o={};headers.forEach((h,i)=>{o[h]=v[i]?.trim().replace(/^"|"$/g,'')||'';});return o;});
+  return{headers,rows};
+}
+function handleGeoJSON(text){
+  try{
+    geojsonRaw=JSON.parse(text);
+    const cnt=(geojsonRaw.features||[]).length;
+    setBadge('gb','ok',`✓ ${cnt.toLocaleString()} features`);
+    const props=Object.keys(geojsonRaw.features?.[0]?.properties||{});
+    const guess=props.find(p=>/lsoa.*cd$|lsoa.*code/i.test(p))||props[0]||'';
+    if(guess){const el=document.getElementById('gk');if(!el.value)el.value=guess;}
+    tryEnableJoin();
+  }catch{setBadge('gb','err','Invalid GeoJSON');}
+}
+function handleCSV(text){
+  try{
+    const{headers,rows}=parseCSV(text);
+    const ki=document.getElementById('ck');
+    const ak=headers.find(h=>/lsoa.*code|lsoa_code/i.test(h))||headers[0];
+    if(!ki.value)ki.value=ak;
+    const uk=ki.value||ak;
+    const m=new Map();rows.forEach(r=>{if(r[uk])m.set(r[uk].trim(),r);});
+    lyrCSV[1]=m;
+    const sel=document.getElementById('fs');sel.innerHTML='';
+    headers.filter(h=>h!==uk).forEach(h=>{
+      const o=document.createElement('option');o.value=h;o.textContent=h;
+      if(h===DEFAULTS.HF)o.selected=true;sel.appendChild(o);
+    });
+    sel.disabled=false;
+    setBadge('cb','ok',`✓ ${rows.length.toLocaleString()} rows`);
+    tryEnableJoin();
+  }catch(e){setBadge('cb','err','Parse error');}
+}
+function readFile(file,cb){const r=new FileReader();r.onload=ev=>cb(ev.target.result);r.readAsText(file);}
+document.getElementById('gi').addEventListener('change',e=>{if(e.target.files[0])readFile(e.target.files[0],handleGeoJSON);});
+document.getElementById('ci').addEventListener('change',e=>{if(e.target.files[0])readFile(e.target.files[0],handleCSV);});
+document.getElementById('jbtn').addEventListener('click',doJoin);
+document.getElementById('fs').addEventListener('change',()=>{if(joined.length)doJoin();});
+const drop=document.getElementById('drop');
+document.body.addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('show');});
+document.body.addEventListener('dragleave',()=>drop.classList.remove('show'));
+document.body.addEventListener('drop',e=>{
+  e.preventDefault();drop.classList.remove('show');
+  [...e.dataTransfer.files].forEach(f=>readFile(f,t=>{
+    if(/\.(geojson|json)$/i.test(f.name))handleGeoJSON(t);
+    else if(/\.csv$/i.test(f.name))handleCSV(t);
+  }));
+});
+const sl=(id,vId,cb)=>document.getElementById(id).addEventListener('input',e=>{set(vId,e.target.value);cb(+e.target.value);});
+sl('rh','vh',v=>{elevScale=v;if(joined.length)render();});
+sl('rs','vs',v=>{smoothPasses=v;if(joined.length)render();});
+sl('rg','vg',v=>{gridMeters=v;if(joined.length)render();});
+sl('ro','vo',v=>{wireOpacity=v;if(joined.length)render();});
+sl('rsp','vsp',v=>{spotRadius=v;revEl.style.setProperty('--r',v+'px');});
+function buildChips(id,mapObj,active,onChange){
+  const el=document.getElementById(id);
+  Object.entries(mapObj).forEach(([key,val])=>{
+    const ch=document.createElement('div');
+    ch.className='chip'+(key===active?' on':'');ch.title=key;
+    if(val&&val.hi)ch.style.background=`linear-gradient(135deg,rgb(${val.lo}),rgb(${val.hi}))`;
+    else{ch.style.background='#1a1a2e';ch.style.fontSize='11px';ch.style.display='flex';ch.style.alignItems='center';ch.style.justifyContent='center';ch.textContent={anatomy:'A',dark:'⬛',voyager:'🗺',positron:'⬜'}[key]||'?';}
+    ch.onclick=()=>{document.querySelectorAll(`#${id} .chip`).forEach(c=>c.classList.remove('on'));ch.classList.add('on');onChange(key);};
+    el.appendChild(ch);
+  });
+}
+buildChips('schips',SCHEMES,scheme,k=>{scheme=k;if(joined.length)render();drawLegend();});
+buildChips('mchips',MAP_STYLES,mapStyle,k=>{
+  mapStyle=k;map.setStyle(MAP_STYLES[k]);
+  map.once('styledata',()=>{if(!map.hasControl(overlay))map.addControl(overlay);if(joined.length)render();});
+});
+
+/* ════════════════════════════════════════════════════════
+   INIT
+════════════════════════════════════════════════════════ */
+window.addEventListener('resize',()=>{resizeAnatomy();drawLegend();});
+map.on('zoom',updateGuideVisibility);
+map.on('moveend',updateGuideVisibility);
+
+// ▼ 파일 맨 밑바닥의 기존 map.on('load') 전체를 아래 코드로 덮어씌워! ▼
+
+// 에러 해결사: 일반 CSV 데이터를 Map 형태로 예쁘게 변환해 주는 함수
+function mapifyCSV(text, codeKey) {
+  const {headers, rows} = parseCSV(text);
+  const m = new Map();
+  const keyField = codeKey || headers.find(h=>/lsoa.*code|lsoa_code/i.test(h)) || headers[0];
+  rows.forEach(r => {
+    if (r[keyField]) m.set(r[keyField].trim(), r);
+  });
+  return m;
+}
+
+async function loadTextResource(url){
+  try{const r=await fetch(url);if(r.ok)return await r.text();}catch(e){}
+  return '';
+}
+
+map.on('load',async()=>{
+  const fibreDotsPromise=loadFibreDots();
+  // 1. GeoJSON (런던 기본 뼈대) 로드
+  try{const r=await fetch('./lsoa_bbox_london.geojson');if(r.ok)handleGeoJSON(await r.text());}catch(e){}
+  
+  // LSOA 폴리곤 hover 레이어 추가
+  if(geojsonRaw){
+    map.addSource('lsoa-polys', {
+      type: 'geojson',
+      data: geojsonRaw,
+      generateId: true
+    });
+
+    // 투명 fill (hover 감지용)
+    // 투명 fill (hover 시 주황색으로 강조)
+    map.addLayer({
+      id: 'lsoa-fill',
+      type: 'fill',
+      source: 'lsoa-polys',
+      minzoom: 8,
+      paint: {
+        'fill-color': '#05070b',
+        'fill-opacity': 0.001
+      }
+    });
+
+    // 경계선 (hover 시 밝은 주황)
+    map.addLayer({
+      id: 'lsoa-border',
+      type: 'line',
+      source: 'lsoa-polys',
+      minzoom: 8,
+      paint: {
+        'line-color': '#7de9d7',
+        'line-width': 0,
+        'line-opacity': 0,
+        'line-blur': 0
+      }
+    });
+
+    // 외곽 글로우 (hover 시 넓은 발광)
+    map.addLayer({
+      id: 'lsoa-glow',
+      type: 'line',
+      source: 'lsoa-polys',
+      minzoom: 8,
+      paint: {
+        'line-color': '#7de9d7',
+        'line-width': 0,
+        'line-blur': 0,
+        'line-opacity': 0
+      }
+    });
+
+    // 3D 돌출 (hover 시 솟아오름)
+    map.addLayer({
+      id: 'lsoa-extrude',
+      type: 'fill-extrusion',
+      source: 'lsoa-polys',
+      minzoom: 8,
+      paint: {
+        'fill-extrusion-color': '#7de9d7',
+        'fill-extrusion-height': 0,
+        'fill-extrusion-opacity': 0
+      }
+    });
+
+    map.on('mousemove', 'lsoa-fill', (e) => {
+      if(e.features.length > 0){
+        const props=e.features[0].properties||{};
+        const code=props.LSOA11CD||props.lsoa_code||props.LSOA_CODE||'';
+        const pt=joinedByCode.get(code);
+        if(pt){
+          hoverPt=pt;
+          setActiveBorough(pt.borough||null,{lng:e.lngLat.lng,lat:e.lngLat.lat});
+        }
+        map.getCanvas().style.cursor = 'pointer';
+      }
+    });
+
+    map.on('mouseleave', 'lsoa-fill', () => {
+      clearLsoaHover();
+      document.getElementById('popup').style.display='none';
+      activeHoverBorough=null;
+      syncWireHoverLayer();
+      map.getCanvas().style.cursor = '';
+    });
+
+    // LSOA click popup is intentionally disabled; zoomed hover updates the fixed readout cards instead.
+
+    map.on('click', (e) => {
+      const features = map.queryRenderedFeatures(e.point, {layers:['lsoa-fill','borough-fill']});
+      if(features.length === 0) document.getElementById('popup').style.display = 'none';
+    });
+
+    // Borough 레이어 (넓은 줌용)
+    try{
+      const br = await fetch('./london_boroughs.geojson');
+      if(br.ok){
+        const boroughData = await br.json();
+        boroughGeoJSON=boroughData;
+        // 센서 연동용: Borough 이름 → generateId 매핑 (배열 순서 = id)
+        window.BOROUGH_NAME_TO_ID = {};
+        (boroughData.features||[]).forEach((f,i)=>{
+          const n = f.properties?.name || f.properties?.NAME || '';
+          if(n) window.BOROUGH_NAME_TO_ID[n] = i;
+        });
+        buildLondonMaskIndex(boroughData);
+        londonBoundaryData=buildLondonOuterBoundaryData(boroughData);
+        scheduleFibreNetworkBuild();
+        const lsoaSrc=map.getSource('lsoa-polys');
+        if(lsoaSrc&&geojsonRaw)lsoaSrc.setData(filterGeoJSONByLondon(geojsonRaw));
+        map.addSource('borough-polys', {
+          type: 'geojson',
+          data: boroughData,
+          generateId: true
+        });
+        map.addSource('london-boundary',{type:'geojson',data:londonBoundaryData});
+        map.addLayer({
+          id:'london-map-mute',type:'fill',source:'borough-polys',
+          paint:{'fill-color':'#05070b','fill-opacity':0.985,'fill-antialias':false}
+        });
+        map.addLayer({
+          id:'borough-boundary-lines',type:'line',source:'borough-polys',
+          paint:{
+            'line-color':'#7de9d7',
+            'line-width':['interpolate',['linear'],['zoom'],8,0.35,11,0.65,14,1.15],
+            'line-opacity':0,
+            'line-blur':0.35
+          }
+        });
+        map.addLayer({
+          id:'london-boundary-glow',type:'line',source:'london-boundary',
+          paint:{'line-color':'#7de9d7','line-width':['interpolate',['linear'],['zoom'],8,2.4,12,3.7],'line-blur':2.2,'line-opacity':0}
+        });
+        map.addLayer({
+          id:'london-boundary-core',type:'line',source:'london-boundary',
+          paint:{'line-color':'#9fb7ff','line-width':['interpolate',['linear'],['zoom'],8,0.75,12,1.25],'line-opacity':0}
+        });
+
+        map.addLayer({
+          id: 'borough-fill',
+          type: 'fill',
+          source: 'borough-polys',
+          paint: {
+            'fill-color': '#05070b',
+            'fill-opacity': 0
+          }
+        });
+
+        map.addLayer({
+          id: 'borough-border',
+          type: 'line',
+          source: 'borough-polys',
+          maxzoom: 12,
+          paint: {
+            'line-color': '#7de9d7',
+            'line-width': 0,
+            'line-opacity': 0
+          }
+        });
+
+        map.addLayer({
+          id: 'borough-glow',
+          type: 'line',
+          source: 'borough-polys',
+          maxzoom: 12,
+          paint: {
+            'line-color': '#7de9d7',
+            'line-width': 0,
+            'line-blur': 0,
+            'line-opacity': 0
+          }
+        });
+
+        map.addLayer({
+          id: 'borough-extrude',
+          type: 'fill-extrusion',
+          source: 'borough-polys',
+          maxzoom: 12,
+          paint: {
+            'fill-extrusion-color': '#7de9d7',
+            'fill-extrusion-height': 0,
+            'fill-extrusion-opacity': 0
+          }
+        });
+
+        // Borough hover 관리
+        let hoveredBoroughId = null;
+        map.on('mousemove', 'borough-fill', (e) => {
+          if(e.features.length > 0){
+            if(hoveredBoroughId !== null){
+              map.setFeatureState({source:'borough-polys', id:hoveredBoroughId}, {hover:false});
+            }
+            hoveredBoroughId = e.features[0].id;
+            map.setFeatureState({source:'borough-polys', id:hoveredBoroughId}, {hover:true});
+            const props=e.features[0].properties||{};
+            const name=(props.name||props.NAME||props.BOROUGH||'').trim();
+            if(name){
+              setActiveBorough(name,{lng:e.lngLat.lng,lat:e.lngLat.lat});
+            }
+            map.getCanvas().style.cursor = 'pointer';
+          }
+        });
+
+        map.on('mouseleave', 'borough-fill', () => {
+          if(hoveredBoroughId !== null){
+            map.setFeatureState({source:'borough-polys', id:hoveredBoroughId}, {hover:false});
+          }
+          hoveredBoroughId = null;
+          setActiveBorough(null);
+          map.getCanvas().style.cursor = '';
+        });
+
+        map.on('click', 'borough-fill', (e) => {
+          if(e.features.length > 0){
+            const props = e.features[0].properties;
+            const name = (props.name || props.NAME || props.BOROUGH || '').trim();
+            setActiveBorough(name,{lng:e.lngLat.lng,lat:e.lngLat.lat,zoom:true});
+            document.getElementById('popup').style.display='none';
+          }
+        });
+
+        // ── 실제 압력 매트(matrix_visualizer.html) 연동 ──
+        // mousemove 핸들러와 동일한 효과(glow + anatomy 갱신)를 Borough 이름만으로 재현.
+        function boroughCentroid(name){
+          const feat = (boroughGeoJSON.features||[]).find(f=>(f.properties?.name||f.properties?.NAME)===name);
+          if(!feat) return null;
+          const coords=[];
+          (function flatten(c){
+            if(typeof c[0]==='number') coords.push(c);
+            else c.forEach(flatten);
+          })(feat.geometry.coordinates);
+          const lng = coords.reduce((s,c)=>s+c[0],0)/coords.length;
+          const lat = coords.reduce((s,c)=>s+c[1],0)/coords.length;
+          return {lng,lat};
+        }
+
+        let sensorHoveredId = null;
+        let lastSensorBorough = null;
+        let lastSensorZoomAt = 0;
+        const SENSOR_ZOOM_COOLDOWN_MS = 1800;
+        const floorChannel = new BroadcastChannel('floor-sensor');
+        floorChannel.onmessage = (e) => {
+          const name = e.data.borough;
+
+          if(sensorHoveredId !== null){
+            map.setFeatureState({source:'borough-polys', id:sensorHoveredId}, {hover:false});
+            sensorHoveredId = null;
+          }
+          if(!name){
+            lastSensorBorough = null;
+            setActiveBorough(null);
+            return;
+          }
+          const id = window.BOROUGH_NAME_TO_ID[name];
+          if(id===undefined) { console.warn('센서: 매칭 안되는 Borough 이름:', name); return; }
+
+          sensorHoveredId = id;
+          map.setFeatureState({source:'borough-polys', id}, {hover:true});
+          const now = performance.now();
+          const shouldZoom = name !== lastSensorBorough && (now - lastSensorZoomAt) > SENSOR_ZOOM_COOLDOWN_MS;
+          setActiveBorough(name,{zoom:shouldZoom});
+          if(shouldZoom) lastSensorZoomAt = now;
+          lastSensorBorough = name;
+        };
+      }
+    }catch(e){ console.warn('Borough GeoJSON not found'); }
+  }
+  try{
+    const [mainTxt,pomiTxt]=await Promise.all([
+      loadTextResource('./LSOA_main_map_final.csv'),
+      loadTextResource('./LSOA_pomi_2019.csv')
+    ]);
+    if(mainTxt){
+      handleCSV(mainTxt);
+      lyrCSV[2]=pomiTxt?mapifyCSV(pomiTxt,'LSOA_CODE'):null;
+      lyrCSV[3]=lyrCSV[1];
+      lyrField[2]='POMI_2019_PCT';
+      lyrField[3]='VIDEO_PEAK_COUNT';
+      const b=document.getElementById('b2badge');if(b){b.textContent='LIVE';b.className='lbl-badge live';}
+    }
+  }catch(e){console.warn('Final CSV auto-load failed',e);}
+  
+  if(geojsonRaw && lyrCSV[1]) doJoin(); 
+  
+
+
+  drawLegend();
+  resizeAnatomy();
+
+  // 로딩 화면 제거
+  setTimeout(()=>{
+    const ld=document.getElementById('loading');
+    if(ld) { ld.classList.add('out'); setTimeout(()=>ld.remove(),500); }
+  },250);
+  await fibreDotsPromise;
+});
+// -------------------- 여기까지 --------------------
+</script>
+</body>
+</html>
