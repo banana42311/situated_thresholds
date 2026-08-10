@@ -37,8 +37,14 @@
   --text:rgba(255,255,255,0.88);--muted:rgba(255,255,255,0.28);
   --mono:Helvetica,Arial,sans-serif;--display:Helvetica,Arial,sans-serif;
   --split:75vw;
+  --intro-h:320px;
 }
-html,body{width:100%;min-height:100%;background:var(--bg);overflow-x:hidden;overflow-y:auto;color:var(--text);font-family:Helvetica,Arial,sans-serif}
+html{scroll-behavior:smooth;scrollbar-gutter:stable}
+html,body{width:100%;min-height:100%;background:var(--bg);overflow-x:hidden;overflow-y:auto;color:var(--text);font-family:Helvetica,Arial,sans-serif;scrollbar-width:auto;scrollbar-color:rgba(0,255,204,.68) #05070b}
+body::-webkit-scrollbar{width:22px}
+body::-webkit-scrollbar-track{background:#05070b;border-left:1px solid rgba(0,255,204,.12)}
+body::-webkit-scrollbar-thumb{min-height:96px;background:linear-gradient(180deg,rgba(0,255,204,.68),rgba(167,139,250,.42));border:5px solid #05070b;border-radius:999px}
+body::-webkit-scrollbar-thumb:hover{background:linear-gradient(180deg,rgba(0,255,204,.90),rgba(167,139,250,.62))}
 
 /* ═══ APP LAYOUT ═══ */
 #app{display:flex;width:100%;height:100vh}
@@ -126,16 +132,22 @@ html,body{width:100%;min-height:100%;background:var(--bg);overflow-x:hidden;over
 
 /* ═══ MAP CHROME ═══ */
 #hdr{position:absolute;top:22px;left:26px;z-index:10;pointer-events:none}
-#borough-title{position:absolute;top:22px;left:26px;z-index:12;pointer-events:none;max-width:390px}
-#borough-title .eyebrow{position:fixed;top:16px;left:50%;transform:translateX(-50%);margin:0;text-align:center;color:rgba(0,255,204,0.70);white-space:nowrap}
-#selected-borough{position:fixed;top:46px;left:50%;transform:translateX(-50%);font-family:var(--display);font-size:clamp(12px,1.05vw,16px);font-weight:800;line-height:1.15;text-transform:uppercase;color:rgba(255,255,255,0.92);text-align:center;white-space:normal;max-width:360px}
+#borough-title{position:absolute;top:22px;left:26px;z-index:12;pointer-events:none;max-width:728px;width:min(728px,calc(75vw - 64px))}
+#borough-title .eyebrow{position:absolute;top:0;left:calc((var(--split) / 2) - 26px);transform:translateX(-50%);margin:0;text-align:center;color:rgba(0,255,204,0.70);white-space:nowrap;font-size:9.6px}
+#selected-borough{position:absolute;top:30px;left:calc((var(--split) / 2) - 26px);transform:translateX(-50%);font-family:var(--display);font-size:clamp(14.4px,1.26vw,19.2px);font-weight:800;line-height:1.15;text-transform:uppercase;color:rgba(255,255,255,0.92);text-align:center;white-space:normal;max-width:420px;width:420px}
 #selected-borough em{color:var(--a1);font-style:normal}
 #video-callout{display:none}
-.screen-kicker{font-family:var(--display);font-size:13px;font-weight:800;letter-spacing:0.03em;text-transform:uppercase;color:rgba(255,255,255,0.92)}
+.screen-kicker{font-family:var(--display);font-size:15.6px;font-weight:800;letter-spacing:0.03em;text-transform:uppercase;color:rgba(255,255,255,0.92)}
 .screen-kicker b{color:var(--a1)}
-.screen-question{font-family:var(--mono);font-size:11px;line-height:1.35;color:rgba(255,255,255,0.64);margin-top:6px;max-width:440px}
-.screen-subcopy{font-family:var(--mono);font-size:10px;line-height:1.45;color:rgba(255,255,255,0.43);margin-top:6px;max-width:430px}
-.eyebrow{font-family:var(--mono);font-size:8px;letter-spacing:0.28em;text-transform:uppercase;color:var(--a1);margin-bottom:6px}
+.screen-question{font-family:var(--mono);font-size:13.2px;line-height:1.35;color:rgba(255,255,255,0.64);margin-top:7px;max-width:728px}
+.screen-subcopy{font-family:var(--mono);font-size:12px;line-height:1.45;color:rgba(255,255,255,0.43);margin-top:7px;max-width:728px}
+#project-intro-section{min-height:var(--intro-h);background:#060810;border-top:1px solid rgba(0,255,204,0.16);border-bottom:1px solid rgba(255,255,255,0.04);padding:clamp(54px,7vw,92px) clamp(28px,8vw,128px);display:flex;align-items:center;position:relative;overflow:hidden}
+#project-intro-section::before{content:'';position:absolute;left:clamp(24px,6vw,94px);top:0;width:1px;height:100%;background:linear-gradient(to bottom,transparent,rgba(0,255,204,.26),transparent);opacity:.55}
+.project-intro-inner{max-width:calc(100vw - 104px);width:100%;margin:0 auto;display:grid;grid-template-columns:minmax(170px,240px) 1fr;gap:clamp(30px,5vw,82px);align-items:start}
+.project-intro-label{font-family:var(--display);font-size:clamp(18px,1.55vw,24px);font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:var(--a1);line-height:1.25;margin-top:0}
+.project-intro-copy{font-family:Helvetica,Arial,sans-serif;font-size:clamp(15.3px,1.3vw,19.8px);line-height:1.5;color:rgba(255,255,255,.72);max-width:980px;font-weight:700}
+.project-intro-copy p{display:block}
+.project-intro-copy p+p{margin-top:.8em}.eyebrow{font-family:var(--mono);font-size:8px;letter-spacing:0.28em;text-transform:uppercase;color:var(--a1);margin-bottom:6px}
 h1{font-family:var(--display);font-size:clamp(18px,2.2vw,34px);font-weight:800;letter-spacing:-0.01em;line-height:1;text-transform:uppercase}
 h1 em{color:var(--a1);font-style:normal}
 .sub{font-family:var(--mono);font-size:8px;letter-spacing:0.15em;text-transform:uppercase;color:var(--muted);margin-top:6px}
@@ -222,8 +234,15 @@ input[type=file]{display:none}
 .cg-dot{width:var(--d,28px);height:var(--d,28px);border-radius:50%;background:radial-gradient(circle at 31% 25%,#fff1f3 0%,#ffb4c0 12%,#ff5268 34%,#ff1738 58%,#8d0719 82%,rgba(255,23,56,0.18) 100%);box-shadow:inset -6px -8px 12px rgba(40,0,8,0.62),inset 4px 4px 7px rgba(255,255,255,0.30),0 0 calc(var(--d,28px)*0.22) rgba(255,23,56,0.46)}
 .cg-pct{font-family:var(--display);font-size:8px;font-weight:800;color:rgba(255,255,255,0.76);text-transform:uppercase}
 .cg-val{font-family:var(--mono);font-size:7px;line-height:1.2;color:rgba(255,255,255,0.50);text-align:center;white-space:normal}
-#still-section{display:block;width:100%;height:100vh;min-height:720px;position:relative;border-top:1px solid rgba(0,255,204,0.18);background:#060810;overflow:hidden;clear:both}
-#still-section iframe{display:block;width:100%;height:100%;min-height:720px;border:0;background:#060810}
+.narrative-section{position:relative;background:#060810;border-top:1px solid rgba(0,255,204,0.16);border-bottom:1px solid rgba(255,255,255,0.04);padding:clamp(54px,7vw,92px) clamp(28px,8vw,128px);color:rgba(255,255,255,0.78)}
+.narrative-section::before{content:'';position:absolute;left:clamp(24px,6vw,94px);top:0;width:1px;height:100%;background:linear-gradient(to bottom,transparent,rgba(0,255,204,.26),transparent);opacity:.55}
+.narrative-inner{max-width:calc(100vw - 104px);margin:0 auto;display:grid;grid-template-columns:minmax(170px,240px) 1fr;gap:clamp(30px,5vw,82px);align-items:start}
+.narrative-kicker{font-family:var(--display);font-size:clamp(18px,1.55vw,24px);font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:var(--a1);line-height:1.25}
+.narrative-copy{font-family:Helvetica,Arial,sans-serif;font-size:clamp(15.3px,1.3vw,19.8px);line-height:1.5;color:rgba(255,255,255,.72);max-width:980px;font-weight:700}
+.narrative-copy p+p{margin-top:.8em}
+#still-section{display:block;width:100%;height:100vh;min-height:760px;position:relative;background:#060810;overflow:hidden;clear:both}
+#still-section iframe{display:block;width:100%;height:100%;min-height:760px;border:0;background:#060810}
+@media (max-width:760px){.narrative-inner{grid-template-columns:1fr}.narrative-section{padding:42px 24px}.narrative-section::before{display:none}}
 </style>
 
 <!-- ★ Three.js & PostProcessing ★ -->
@@ -249,6 +268,16 @@ input[type=file]{display:none}
 </div>
 <div id="tt"><div class="ttv" id="tt-v">—</div><div class="ttr">Value <span id="tt-n">—</span></div></div>
 
+<section id="project-intro-section" aria-label="Situated Thresholds introduction">
+  <div class="project-intro-inner">
+    <div class="project-intro-label">Situated<br>Thresholds</div>
+    <div class="project-intro-copy">
+      <p>Situated Thresholds is a data-visualisation installation that asks how digital infrastructure already in place — before it was ever needed — came to shape who could reach healthcare once care moved online.</p>
+      <p>Focusing on London, the work overlays full-fibre broadband availability in 2018, online GP registration in 2019, the peak of video consultations in 2022–23, and GP registration again in 2024. Read together, they suggest the pandemic did not create the gap in digital healthcare access — it made an existing one visible.</p>
+    </div>
+  </div>
+</section>
+
 <div id="app">
 
   <!-- ── MAP ZONE ── -->
@@ -260,7 +289,7 @@ input[type=file]{display:none}
       <div class="screen-kicker"><b>WHERE</b></div>
       <div class="screen-question">Does your location determine your health?</div>
       <div class="screen-subcopy">Full Fibre coverage against video GP consultations during the pandemic.</div>
-      <div class="eyebrow" style="margin-top:12px">Selected Borough</div>
+      <div class="eyebrow" style="margin-top:14px">Selected Borough</div>
       <div id="selected-borough">London</div>
     </div>
     <div id="video-callout">Pandemic period video consultation number · 2022-2023 — <b id="video-callout-value">—</b></div>
@@ -445,8 +474,27 @@ input[type=file]{display:none}
   </div><!-- /anat-zone -->
 </div><!-- /app -->
 
+<section class="narrative-section" aria-label="Where and here explanation">
+  <div class="narrative-inner">
+    <div class="narrative-kicker">Where<br>Here</div>
+    <div class="narrative-copy">
+      <p>The main map — “Where” — visualises remote consultation rates from 2022–23 as a topographic landscape, layered over London's full-fibre coverage in 2018. Peaks and valleys let the relationship between early infrastructure and later healthcare use be read at a glance, borough by borough.</p>
+      <p>The vertical map — “Here” — inserts a third moment, 2019 online GP registration before the pandemic, between those two layers, cutting through them as a vertical anatomical cross-section. Seen this way, the gap appears to pre-date the pandemic: the infrastructure had already begun to divide access before video consultations ever made that divide visible.</p>
+    </div>
+  </div>
+</section>
+
 <section id="still-section" aria-label="Still graph">
-  <iframe title="Still graph" src="./vertical_still_exhibition_web.html?v=horizontal-cards1"></iframe>
+  <iframe title="Still graph" src="./still_graph_web.html?v=copy-scale1"></iframe>
+</section>
+
+<section class="narrative-section" aria-label="Still map explanation">
+  <div class="narrative-inner">
+    <div class="narrative-kicker">Still</div>
+    <div class="narrative-copy">
+      <p>The still map — “Still” — asks whether the threshold holds over time. Comparing online GP registration rates in 2019 and 2024, it shows that regional rankings barely shifted across five years: those ahead stayed ahead. Early infrastructure, then, did more than offer temporary convenience; it helped an uneven structure persist. Inequality is often read spatially, but this screen argues its temporal dimension matters just as much.</p>
+    </div>
+  </div>
 </section>
 
 <script>
@@ -532,6 +580,7 @@ let hoverPt = null;
 let cursorLng = null, cursorLat = null;
 let needsMeshUpdate = false;
 let lastUpdateLng = null, lastUpdateLat = null;
+let selectedBoroughName = null;
 
 /* ════════════════════════════════════════════════════════
    MAPBOX — MAIN MAP
@@ -542,6 +591,7 @@ const map = new mapboxgl.Map({
   center:[-0.1276,51.5074], zoom:10, pitch:55, bearing:-15, antialias:true,
 });
 map.addControl(new mapboxgl.NavigationControl(),'bottom-right');
+map.scrollZoom.enable();
 const overlay = new deck.MapboxOverlay({layers:[],pickingRadius:5});
 map.addControl(overlay);
 
@@ -736,10 +786,12 @@ map.getCanvas().addEventListener('mousemove', e=>{
     }
     if(best&&(pointInLondonBoundary(ll.lng,ll.lat)||bd<0.001)){
       hoverPt=best;
-      setActiveBorough(best.borough,{lng:ll.lng,lat:ll.lat});
-      anatomyDrawNeeded=true;
+      if(!selectedBoroughName){
+        setActiveBorough(best.borough,{lng:ll.lng,lat:ll.lat});
+        anatomyDrawNeeded=true;
+      }
     }
-    else {hoverPt=null;setActiveBorough(null);clearAnatomyText();}
+    else if(!selectedBoroughName){hoverPt=null;setActiveBorough(null);clearAnatomyText();}
   }
 });
 map.getCanvas().addEventListener('mouseleave',()=>{
@@ -747,7 +799,7 @@ map.getCanvas().addEventListener('mouseleave',()=>{
   revEl.style.setProperty('--x','-999px');
   revEl.style.setProperty('--y','-999px');
   hoverPt=null; clearAnatomyText(); clearLsoaHover();
-  hoverPt=null; activeHoverBorough=null; cursorLng=null; cursorLat=null; needsMeshUpdate=true; setActiveBorough(null);
+  hoverPt=null; selectedBoroughName=null; cursorLng=null; cursorLat=null; needsMeshUpdate=true; setActiveBorough(null,{force:true});
   clearAnatomyText();
 });
 
@@ -1244,29 +1296,46 @@ function zoomToBorough(name){
   const bounds=boroughBounds(name);
   if(!bounds)return;
   map.fitBounds(bounds,{
-    padding:{top:205,right:205,bottom:205,left:205},
-    pitch:64,
+    padding:{top:185,right:195,bottom:185,left:195},
+    pitch:60,
     bearing:map.getBearing(),
-    maxZoom:10.8,
-    duration:1100
+    maxZoom:10.65,
+    duration:1450,
+    essential:true,
+    easing:t=>1-Math.pow(1-t,3)
   });
 }
 function setActiveBorough(name,opts={}){
-  activeHoverBorough=name||null;
-  if(!name){setBoroughReadout(null);syncWireHoverLayer();updateDataGuides();updateGuideVisibility();return;}
-  const c=opts.lng!==undefined?{lng:opts.lng,lat:opts.lat}:boroughCentroidFromFeature(name);
+  const nextName=name||null;
+  const sameBorough=(activeHoverBorough||null)===nextName;
+  if(!nextName){
+    if(sameBorough&&!opts.force)return;
+    activeHoverBorough=null;
+    setBoroughReadout(null);syncWireHoverLayer();updateDataGuides();updateGuideVisibility();return;
+  }
+  activeHoverBorough=nextName;
+  const c=opts.lng!==undefined?{lng:opts.lng,lat:opts.lat}:boroughCentroidFromFeature(nextName);
   if(c){
     cursorLng=c.lng;cursorLat=c.lat;
-    const pt=nearestPointInBorough(name,c.lng,c.lat);
+    const pt=nearestPointInBorough(nextName,c.lng,c.lat);
     if(pt){hoverPt=pt;updateAnatomyText(pt);}
   }
-  setBoroughReadout(name);
+  if(sameBorough&&!opts.zoom&&!opts.force)return;
+  setBoroughReadout(nextName);
   syncWireHoverLayer();
   needsMeshUpdate=true;
   updateDataGuides();
   updateGuideVisibility();
-  if(opts.zoom)zoomToBorough(name);
+  if(opts.zoom)zoomToBorough(nextName);
 }
+window.addEventListener('message',event=>{
+  const data=event.data||{};
+  if(data.type!=='still-borough-select')return;
+  const name=(data.borough||'').trim();
+  selectedBoroughName=name||null;
+  if(name)setActiveBorough(name,{force:true});
+  else setActiveBorough(null,{force:true});
+});
 function currentDeckLayers(){return [wireBaseLayer,boroughBoundaryLayer,boundaryLayer,boroughLabelLayer,makeWireHoverLayer(),fibreHubLayer].filter(Boolean);}
 function networkFilterFor(role,prop){
   return activeHoverBorough?['all',['==',['get','role'],role],['==',['get',prop],activeHoverBorough]]:['all',['==',['get','role'],role],['==',['get',prop],'__none__']];
@@ -1901,7 +1970,11 @@ map.on('load',async()=>{
 
     map.on('click', (e) => {
       const features = map.queryRenderedFeatures(e.point, {layers:['lsoa-fill','borough-fill']});
-      if(features.length === 0) document.getElementById('popup').style.display = 'none';
+      if(features.length === 0){
+        document.getElementById('popup').style.display = 'none';
+        if(typeof selectedBoroughName!=='undefined')selectedBoroughName=null;
+        setActiveBorough(null,{force:true});
+      }
     });
 
     // Borough 레이어 (넓은 줌용)
@@ -1996,21 +2069,25 @@ map.on('load',async()=>{
           }
         });
 
-        // Borough hover 관리
+        // Borough hover 관리: 웹 배포용으로 같은 borough 안의 반복 갱신을 줄여 클릭감을 부드럽게 유지.
         let hoveredBoroughId = null;
+        let hoveredBoroughName = null;
         map.on('mousemove', 'borough-fill', (e) => {
           if(e.features.length > 0){
+            const nextId=e.features[0].id;
+            const props=e.features[0].properties||{};
+            const name=(props.name||props.NAME||props.BOROUGH||'').trim();
+            map.getCanvas().style.cursor = 'pointer';
+            if(hoveredBoroughId===nextId&&hoveredBoroughName===name)return;
             if(hoveredBoroughId !== null){
               map.setFeatureState({source:'borough-polys', id:hoveredBoroughId}, {hover:false});
             }
-            hoveredBoroughId = e.features[0].id;
+            hoveredBoroughId = nextId;
+            hoveredBoroughName = name;
             map.setFeatureState({source:'borough-polys', id:hoveredBoroughId}, {hover:true});
-            const props=e.features[0].properties||{};
-            const name=(props.name||props.NAME||props.BOROUGH||'').trim();
-            if(name){
+            if(name&&!selectedBoroughName){
               setActiveBorough(name,{lng:e.lngLat.lng,lat:e.lngLat.lat});
             }
-            map.getCanvas().style.cursor = 'pointer';
           }
         });
 
@@ -2019,7 +2096,8 @@ map.on('load',async()=>{
             map.setFeatureState({source:'borough-polys', id:hoveredBoroughId}, {hover:false});
           }
           hoveredBoroughId = null;
-          setActiveBorough(null);
+          hoveredBoroughName = null;
+          if(!selectedBoroughName)setActiveBorough(null);
           map.getCanvas().style.cursor = '';
         });
 
@@ -2027,7 +2105,8 @@ map.on('load',async()=>{
           if(e.features.length > 0){
             const props = e.features[0].properties;
             const name = (props.name || props.NAME || props.BOROUGH || '').trim();
-            setActiveBorough(name,{lng:e.lngLat.lng,lat:e.lngLat.lat,zoom:true});
+            selectedBoroughName = name || null;
+            setActiveBorough(name,{lng:e.lngLat.lng,lat:e.lngLat.lat,zoom:true,force:true});
             document.getElementById('popup').style.display='none';
           }
         });
@@ -2047,34 +2126,37 @@ map.on('load',async()=>{
           return {lng,lat};
         }
 
-        let sensorHoveredId = null;
-        let lastSensorBorough = null;
-        let lastSensorZoomAt = 0;
-        const SENSOR_ZOOM_COOLDOWN_MS = 1800;
-        const floorChannel = new BroadcastChannel('floor-sensor');
-        floorChannel.onmessage = (e) => {
-          const name = e.data.borough;
+        const ENABLE_SENSOR_INPUT = new URLSearchParams(window.location.search).has('sensor');
+        if(ENABLE_SENSOR_INPUT && 'BroadcastChannel' in window){
+          let sensorHoveredId = null;
+          let lastSensorBorough = null;
+          let lastSensorZoomAt = 0;
+          const SENSOR_ZOOM_COOLDOWN_MS = 1800;
+          const floorChannel = new BroadcastChannel('floor-sensor');
+          floorChannel.onmessage = (e) => {
+            const name = e.data.borough;
 
-          if(sensorHoveredId !== null){
-            map.setFeatureState({source:'borough-polys', id:sensorHoveredId}, {hover:false});
-            sensorHoveredId = null;
-          }
-          if(!name){
-            lastSensorBorough = null;
-            setActiveBorough(null);
-            return;
-          }
-          const id = window.BOROUGH_NAME_TO_ID[name];
-          if(id===undefined) { console.warn('센서: 매칭 안되는 Borough 이름:', name); return; }
+            if(sensorHoveredId !== null){
+              map.setFeatureState({source:'borough-polys', id:sensorHoveredId}, {hover:false});
+              sensorHoveredId = null;
+            }
+            if(!name){
+              lastSensorBorough = null;
+              setActiveBorough(null,{force:true});
+              return;
+            }
+            const id = window.BOROUGH_NAME_TO_ID[name];
+            if(id===undefined) { console.warn('센서: 매칭 안되는 Borough 이름:', name); return; }
 
-          sensorHoveredId = id;
-          map.setFeatureState({source:'borough-polys', id}, {hover:true});
-          const now = performance.now();
-          const shouldZoom = name !== lastSensorBorough && (now - lastSensorZoomAt) > SENSOR_ZOOM_COOLDOWN_MS;
-          setActiveBorough(name,{zoom:shouldZoom});
-          if(shouldZoom) lastSensorZoomAt = now;
-          lastSensorBorough = name;
-        };
+            sensorHoveredId = id;
+            map.setFeatureState({source:'borough-polys', id}, {hover:true});
+            const now = performance.now();
+            const shouldZoom = name !== lastSensorBorough && (now - lastSensorZoomAt) > SENSOR_ZOOM_COOLDOWN_MS;
+            setActiveBorough(name,{zoom:shouldZoom,force:shouldZoom});
+            if(shouldZoom) lastSensorZoomAt = now;
+            lastSensorBorough = name;
+          };
+        }
       }
     }catch(e){ console.warn('Borough GeoJSON not found'); }
   }
