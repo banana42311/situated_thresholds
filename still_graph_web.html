@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>InfraAnatomy — Still (Fibre → POMI19 → POMI24)</title>
+<style>
+  * { margin: 0; padding: 0; }
+  body { background: #060810; overflow: hidden; font-family: Helvetica, Arial, sans-serif; }
+  canvas { display: block; }
+  #eyebrow {
+    position: fixed; top: 20px; left: 24px; z-index: 10;
+    pointer-events: none; max-width: 430px;
+  }
+  #eyebrow .kicker {
+    font-family: Helvetica, Arial, sans-serif; font-size: 15.6px; font-weight: 800;
+    letter-spacing: 0.03em; color: rgba(255,255,255,0.9); text-transform: uppercase;
+  }
+  #eyebrow .kicker b { color: rgba(167,139,250,0.95); }
+  #eyebrow .question {
+    font-family: Helvetica, Arial, sans-serif; font-size: 13.2px; line-height: 1.35;
+    color: rgba(255,255,255,0.58); margin-top: 5px;
+  }
+  #eyebrow .subcopy {
+    font-family: Helvetica, Arial, sans-serif; font-size: 12px; line-height: 1.45;
+    color: rgba(255,255,255,0.36); margin-top: 5px;
+  }
+</style>
+</head>
+<body>
+<div id="eyebrow">
+  <div class="kicker"><b>STILL</b></div>
+  <div class="question">Does the gap accumulate?</div>
+  <div class="subcopy">Online GP registration rates in 2019 compared to 2024.</div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/p5@1.9.0/lib/p5.min.js"></script>
+<script>
+
+// ════════════════════════════════════════════════════
+//  DATA
+// ════════════════════════════════════════════════════
+
+let lsoaData = [];
+let dataReady = false;
+
+// ════════════════════════════════════════════════════
+//  COLORS
+// ════════════════════════════════════════════════════
+
+const C = {
+  bg: [6, 8, 16],
+  fibre:   [0, 255, 204],
+  pomi19:  [167, 139, 250],
+  pomi24:  [217, 189, 255],
+  noFibre: [180, 120, 110],
+  yesFibre:[0, 230, 190],
+  old:     [149, 165, 166],
+  nodeg:   [180, 140, 120],
+};
+
+// ════════════════════════════════════════════════════
+//  SETTINGS
+// ════════════════════════════════════════════════════
+
+const S = {
+  lineAlpha: 8,
+  lineWeight: 0.7,
+  barHeight: 4,
+  barPadX: 0.12,
+  pomi19Cap: 20,
+  pomi24Cap: 25,
+  fibreCap: 100,
+};
+
+// ════════════════════════════════════════════════════
+//  STATE
+// ════════════════════════════════════════════════════
+
+let bars = {};   // {fibre, pomi19, pomi24} → {x, y, w, cap, color, label}
+let selectedBorough = null;   // set by mouse-hover on the borough list, or by the real sensor
+let sensorBorough = null;     // real sensor input via BroadcastChannel — takes priority over mouse hover
+let sensorActive = false;
+
+// 실제 압력 매트(matrix_visualizer.html)로부터 확정된 Borough 수신
+const floorChannel = new BroadcastChannel('floor-sensor');
+floorChannel.onmessage = (e) => {
+  sensorBorough = e.data.borough;
+  sensorActive = e.data.active;
+};
+let fibreReduced = false;     // C안 toggle: press F to compare full-bar vs marker-only Fibre row
+let boroughList = [];         // [{name, x, y, count}]
+let boroughStats = {};        // name → {count, fibre, p19, p24}
+let boroughListRects = [];    // computed click-hit boxes for the borough list UI
+
+function srand(seed) {
+  let s = seed % 2147483647;
+  return () => { s = s*16807%2147483647; return (s-1)/2147483646; };
+}
+
+// ════════════════════════════════════════════════════
+//  PRELOAD
+// ════════════════════════════════════════════════════
+
+function preload() {
+  try {
+    lsoaData = loadJSON('./lsoa_data_p5.json',
+      () => console.log('Data loaded'),
+      () => console.log('No data file — generating')
+    );
+  } catch(e) {}
+}
+
+// ════════════════════════════════════════════════════
+//  SETUP
+// ════════════════════════════════════════════════════
+
+function setup() {
+  createCanvas(windowWidth, windowHeight);
+  pixelDensity(1);
+  textFont('Helvetica');
+
+  // Parse data
+  let data = [];
+  if (lsoaData) {
+    if (Array.isArray(lsoaData)) data = lsoaData;
+    else data = Object.values(lsoaData);
+  }
+
+  if (data.length > 100) {
+    lsoaData = data.map(d => ({
+      fibre: d.f || 0,
+      pomi19: d.p19 || 0,
+      pomi24: d.p24 || 0,
+      borough: d.b || 'Unknown',
+    }));
+    dataReady = true;
+  } else {
+    // Generate approximate data (fallback if lsoa_data_p5.json missing)
+    // NOTE: borough labels here are placeholder zones, not real London boroughs —
+    // this branch only runs when the real data file failed to load.
+    const r = srand(42);
+    lsoaData = [];
+    for (let i = 0; i < 4835; i++) {
+      const fibre = r() < 0.592 ? 0 : r() * 100;
+      const pomi19 = 2 + r() * 10;
+      const pomi24 = pomi19 * 1.55 + (r()-0.5)*3; // approximates rho=0.887
+      const zone = 'Zone ' + String(1 + Math.floor(r()*33)).padStart(2,'0');
+      lsoaData.push({fibre, pomi19, pomi24: Math.max(0,pomi24), borough: zone});
+    }
+    dataReady = true;
+  }
+
+  buildBoroughIndex();
+  console.log(`LSOAs: ${lsoaData.length}`);
+  calcPositions();
+}
+
+// ════════════════════════════════════════════════════
+//  BOROUGH INDEX — aggregate-level grouping for direction-2 interaction
+// ════════════════════════════════════════════════════
+
+function buildBoroughIndex() {
+  boroughStats = {};
+  lsoaData.forEach(d => {
+    const b = d.borough;
+    if (!boroughStats[b]) boroughStats[b] = {
+      count:0, fibre:0, p19:0, p24:0,
+      fibreMin:Infinity, fibreMax:-Infinity,
+      p19Min:Infinity, p19Max:-Infinity,
+      p24Min:Infinity, p24Max:-Infinity,
+    };
+    const s = boroughStats[b];
+    s.count++;
+    s.fibre += d.fibre; s.p19 += d.pomi19; s.p24 += d.pomi24;
+    s.fibreMin = Math.min(s.fibreMin, d.fibre); s.fibreMax = Math.max(s.fibreMax, d.fibre);
+    s.p19Min = Math.min(s.p19Min, d.pomi19); s.p19Max = Math.max(s.p19Max, d.pomi19);
+    s.p24Min = Math.min(s.p24Min, d.pomi24); s.p24Max = Math.max(s.p24Max, d.pomi24);
+  });
+  Object.values(boroughStats).forEach(s => {
+    s.fibre /= s.count; s.p19 /= s.count; s.p24 /= s.count;
+  });
+  boroughList = Object.keys(boroughStats).sort();
+}
+
+function getBoroughListMetrics() {
+  const cols = width >= 980 ? 4 : 3;
+  const margin = width < 700 ? 14 : 20;
+  const itemH = width < 700 ? 13 : 14;
+  const gapY = 2;
+  const rows = Math.ceil(Math.max(1, boroughList.length) / cols);
+  const listH = rows * itemH + Math.max(0, rows - 1) * gapY;
+  const bottomMargin = width < 700 ? 14 : 18;
+  return { cols, margin, itemH, gapY, rows, listH, bottomMargin };
+}
+
+function calcPositions() {
+  computeBoroughListLayout();
+
+  const padX = width * S.barPadX;
+  const barW = width - padX * 2;
+  const listTop = boroughListRects.length
+    ? Math.min(...boroughListRects.map(item => item.y))
+    : height - 170;
+  const graphTop = Math.max(124, height * 0.18);
+  const graphBottom = Math.max(graphTop + 190, listTop - 58);
+  const spineTop = graphTop;
+  const spineH = graphBottom - graphTop;
+  const midY = spineTop + spineH * 0.52;
+
+  // 3 bars: POMI 2024 (top) — POMI 2019 (mid) — Fibre 2018 (bottom)
+  bars = {
+    pomi24: {x:padX, y:spineTop,          w:barW, cap:S.pomi24Cap, color:C.pomi24, label:'Online GP 2024', sub:'0–25%'},
+    pomi19: {x:padX, y:midY,              w:barW, cap:S.pomi19Cap, color:C.pomi19, label:'Online GP 2019', sub:'0–20%'},
+    fibre:  {x:padX, y:spineTop+spineH,   w:barW, cap:0.3,         color:C.fibre,  label:'Full Fibre 2018', sub:'0% | 1–100%'},
+  };
+}
+
+// ════════════════════════════════════════════════════
+//  BOROUGH LIST LAYOUT — proxy control for pressure-sensor input
+// ════════════════════════════════════════════════════
+
+function computeBoroughListLayout() {
+  boroughListRects = [];
+  if (!boroughList.length) return;
+
+  const { cols, margin, itemH, gapY, listH, bottomMargin } = getBoroughListMetrics();
+  const itemW = (width - margin * 2) / cols;
+  const startX = margin;
+  const startY = height - bottomMargin - listH;
+
+  boroughList.forEach((name, i) => {
+    const col = i % cols, row = Math.floor(i / cols);
+    boroughListRects.push({
+      name,
+      x: startX + col * itemW,
+      y: startY + row * (itemH + gapY),
+      w: itemW - 5,
+      h: itemH,
+    });
+  });
+}
+
+// ════════════════════════════════════════════════════
+//  HELPER: value → x position on bar
+// ════════════════════════════════════════════════════
+
+function valToX(bar, val, key) {
+  if (key === 'fibre') {
+    if (val === 0) return bar.x;
+    const gap = 30;
+    const t = constrain((val - 1) / 99, 0, 1);
+    return bar.x + gap + t * (bar.w - gap);
+  }
+  const clamped = constrain(val, 0, bar.cap);
+  return bar.x + (clamped / bar.cap) * bar.w;
+}
+
+// ════════════════════════════════════════════════════
+//  DRAW
+// ════════════════════════════════════════════════════
+
+function draw() {
+  background(C.bg[0], C.bg[1], C.bg[2]);
+  if (!dataReady) return;
+
+  checkHover();
+  drawFlowLines();
+  drawBars();
+  drawBoroughList();
+  drawUI();
+}
+
+// ════════════════════════════════════════════════════
+//  FLOW LINES (each LSOA = 1 line through 3 bars)
+// ════════════════════════════════════════════════════
+
+function drawFlowLines() {
+  const bf = bars.fibre, b19 = bars.pomi19, b24 = bars.pomi24;
+  const avgStat = selectedBorough ? boroughStats[selectedBorough] : null;
+
+  noFill();
+  for (let i = 0; i < lsoaData.length; i++) {
+    const d = lsoaData[i];
+    const fx = valToX(bf, d.fibre, 'fibre');
+    const fy = bf.y;
+    const x19 = valToX(b19, d.pomi19, 'pomi19');
+    const y19 = b19.y;
+    const x24 = valToX(b24, d.pomi24, 'pomi24');
+    const y24 = b24.y;
+
+    const hasFibre = d.fibre > 0;
+    const col = hasFibre ? C.yesFibre : C.noFibre;
+    const isSelLine = selectedBorough && d.borough === selectedBorough;
+
+    // 배경은 항상 은은하게 유지, 선택된 Borough만 밝게 강조.
+    let alpha = S.lineAlpha;
+    if (selectedBorough) alpha = isSelLine ? 45 : 2;
+
+    stroke(col[0], col[1], col[2], alpha);
+    strokeWeight(isSelLine ? S.lineWeight * 1.6 : S.lineWeight);
+
+    if (fibreReduced) {
+      const tickH = isSelLine ? 5 : 3;
+      strokeWeight(isSelLine ? 2 : 1);
+      line(fx, fy - tickH, fx, fy + tickH);
+      strokeWeight(isSelLine ? S.lineWeight * 1.6 : S.lineWeight);
+    }
+
+    bezier(fx, fy, fx, fy-(fy-y19)*0.35, x19, y19+(fy-y19)*0.35, x19, y19);
+    bezier(x19, y19, x19, y19-(y19-y24)*0.35, x24, y24+(y19-y24)*0.35, x24, y24);
+  }
+
+  // 선택된 Borough의 대표값(평균) 하나만 각 막대의 해당 위치에 라벨로 표시
+  if (avgStat) {
+    noStroke(); textSize(8); textAlign(CENTER, BOTTOM);
+    const placeLabel = (bar, key, val) => {
+      const x = valToX(bar, val, key);
+      fill(bar.color[0], bar.color[1], bar.color[2], 235);
+      text(val.toFixed(1)+'%', x, bar.y - 9);
+      noStroke(); fill(bar.color[0],bar.color[1],bar.color[2],200);
+      circle(x, bar.y, 5);
+    };
+    placeLabel(bf,  'fibre',  avgStat.fibre);
+    placeLabel(b19, 'pomi19', avgStat.p19);
+    placeLabel(b24, 'pomi24', avgStat.p24);
+  }
+}
+
+// ════════════════════════════════════════════════════
+//  BARS
+// ════════════════════════════════════════════════════
+
+function drawBars() {
+  Object.entries(bars).forEach(([key, bar]) => {
+    const dimmed = 1;
+
+    if (key === 'fibre' && fibreReduced) {
+      // C안: label only — no axis line, no glow, no ticks.
+      // Per-line tick marks are drawn in drawFlowLines() instead.
+      noStroke();
+      fill(bar.color[0], bar.color[1], bar.color[2], 45 * dimmed);
+      textSize(10); textAlign(LEFT, BOTTOM);
+      text(bar.label, bar.x, bar.y - 10);
+      return;
+    }
+
+    // Bar background
+    noStroke();
+    fill(bar.color[0], bar.color[1], bar.color[2], 8 * dimmed);
+    rect(bar.x, bar.y - S.barHeight/2, bar.w, S.barHeight, 2);
+
+    // Bar edge glow
+    stroke(bar.color[0], bar.color[1], bar.color[2], 40 * dimmed);
+    strokeWeight(1);
+    line(bar.x, bar.y, bar.x + bar.w, bar.y);
+
+    // Wider glow
+    stroke(bar.color[0], bar.color[1], bar.color[2], 8 * dimmed);
+    strokeWeight(8);
+    line(bar.x, bar.y, bar.x + bar.w, bar.y);
+
+    // Tick marks
+    const ticks = key === 'fibre' ? [0, 10, 25, 50, 100] :
+                  key === 'pomi19' ? [0, 5, 10, 15, 20] :
+                                      [0, 5, 10, 15, 20, 25];
+    noStroke();
+    fill(bar.color[0], bar.color[1], bar.color[2], 35 * dimmed);
+    textSize(6); textAlign(CENTER, TOP);
+
+    ticks.forEach(t => {
+      if (t > bar.cap) return;
+      const tx = valToX(bar, t, key);
+      stroke(bar.color[0], bar.color[1], bar.color[2], 20 * dimmed);
+      strokeWeight(0.5);
+      line(tx, bar.y - 6, tx, bar.y + 6);
+      noStroke();
+      fill(bar.color[0], bar.color[1], bar.color[2], 30 * dimmed);
+      text(t + '%', tx, bar.y + 10);
+    });
+
+    // Label
+    noStroke();
+    fill(bar.color[0], bar.color[1], bar.color[2], 60 * dimmed);
+    textSize(10); textAlign(LEFT, BOTTOM);
+    text(bar.label, bar.x, bar.y - 14);
+    fill(255, 255, 255, 20 * dimmed); textSize(7);
+    text(bar.sub, bar.x, bar.y - 3);
+
+    // 0% marker emphasis for Fibre (full-bar mode only)
+    if (key === 'fibre') {
+      const zeroX = valToX(bar, 0, 'fibre');
+      noStroke();
+      fill(C.noFibre[0], C.noFibre[1], C.noFibre[2], 25);
+      circle(zeroX, bar.y, 16);
+      fill(C.noFibre[0], C.noFibre[1], C.noFibre[2], 50);
+      textSize(7); textAlign(CENTER, TOP);
+      text('0% → 59.2%', zeroX, bar.y + 14);
+    }
+  });
+}
+
+// ════════════════════════════════════════════════════
+//  UI
+// ════════════════════════════════════════════════════
+
+function drawBoroughList() {
+  textFont('Helvetica'); textSize(width < 700 ? 8.2 : 9); textAlign(LEFT, CENTER);
+  boroughListRects.forEach(item => {
+    const isSel = selectedBorough === item.name;
+    const isHov = hoveredBoroughItem === item.name;
+
+    if (isSel) {
+      noStroke(); fill(C.pomi19[0],C.pomi19[1],C.pomi19[2], 30);
+      rect(item.x, item.y, item.w, item.h, 2);
+      stroke(C.pomi19[0],C.pomi19[1],C.pomi19[2], 120); strokeWeight(1); noFill();
+      rect(item.x, item.y, item.w, item.h, 2);
+    } else if (isHov) {
+      noStroke(); fill(255,255,255,10);
+      rect(item.x, item.y, item.w, item.h, 2);
+    }
+
+    noStroke();
+    fill(isSel ? 230 : (isHov ? 140 : 55));
+    const maxChars = width >= 980 ? 18 : 15;
+    text(item.name.length > maxChars ? item.name.slice(0, maxChars - 1) + '…' : item.name, item.x+6, item.y+item.h/2+1);
+  });
+
+  // Aggregate stats panel — only appears when a Borough is selected.
+  // Shows average AND range: the range makes explicit that highlighted lines
+  // are individual LSOAs (each keeping its own value), not one collapsed borough figure.
+  if (selectedBorough && boroughStats[selectedBorough]) {
+    const s = boroughStats[selectedBorough];
+    const panelW = 210, panelH = 128;
+    const listTop = boroughListRects.length
+      ? Math.min(...boroughListRects.map(item => item.y))
+      : height - 170;
+    const px = Math.max(20, width - panelW - 20);
+    const py = Math.max(92, Math.min(height - panelH - 20, listTop - panelH - 16));
+    noStroke(); fill(8,10,18,210);
+    rect(px, py, panelW, panelH, 3);
+    stroke(C.pomi19[0],C.pomi19[1],C.pomi19[2],60); strokeWeight(1); noFill();
+    rect(px, py, panelW, panelH, 3);
+
+    noStroke(); fill(230); textSize(10); textAlign(LEFT,TOP);
+    text(selectedBorough, px+12, py+10);
+    fill(120); textSize(7);
+    text(`${s.count} LSOAs — each line below is one`, px+12, py+24);
+
+    const rows = [
+      ['Full Fibre 2018', s.fibre, s.fibreMin, s.fibreMax, C.fibre],
+      ['Online GP 2019',  s.p19,   s.p19Min,   s.p19Max,   C.pomi19],
+      ['Online GP 2024',  s.p24,   s.p24Min,   s.p24Max,   C.pomi24],
+    ];
+    let ry = py + 40;
+    rows.forEach(([label,avg,mn,mx,col])=>{
+      fill(col[0],col[1],col[2],200); textSize(8); textAlign(LEFT,TOP);
+      text(label, px+12, ry);
+      textAlign(RIGHT,TOP); fill(255,255,255,200);
+      text('avg '+avg.toFixed(1)+'%', px+198, ry);
+      fill(255,255,255,110); textSize(6.5); textAlign(LEFT,TOP);
+      text(`range ${mn.toFixed(1)}–${mx.toFixed(1)}% across its LSOAs`, px+12, ry+11);
+      ry += 26;
+    });
+  }
+}
+
+function drawUI() {
+  // The DOM eyebrow already carries the title copy; keep the canvas overlay minimal for recording.
+  textAlign(RIGHT,TOP); fill(255,255,255,18); textSize(7);
+  text('ρ(Fibre→POMI19) = +0.208', width-20, 18);
+  text('ρ(POMI19→POMI24) = +0.887', width-20, 32);
+}
+
+// ════════════════════════════════════════════════════
+//  INTERACTION
+// ════════════════════════════════════════════════════
+
+let hoveredBoroughItem = null; // hover directly drives selection now — no click needed
+let lastPostedBorough = undefined;
+
+function postSelectedBorough(name) {
+  const next = name || null;
+  if (next === lastPostedBorough) return;
+  lastPostedBorough = next;
+  if (window.parent && window.parent !== window) {
+    window.parent.postMessage({type:'still-borough-select', borough:next}, '*');
+  }
+}
+
+function checkHover() {
+  // 실제 센서가 연결되어 활성 상태면 마우스 기반 상호작용을 전부 무시하고 센서 값을 우선.
+  if (sensorActive) {
+    selectedBorough = sensorBorough;
+    hoveredBoroughItem = null;
+    postSelectedBorough(selectedBorough);
+    cursor(ARROW);
+    return;
+  }
+
+  hoveredBoroughItem = null;
+
+  // Borough list items — hover = selection. Fallback input while no real sensor is connected.
+  boroughListRects.forEach(item => {
+    if (mouseX>=item.x && mouseX<=item.x+item.w && mouseY>=item.y && mouseY<=item.y+item.h) {
+      hoveredBoroughItem = item.name;
+    }
+  });
+
+  selectedBorough = hoveredBoroughItem; // hover in → selected; hover out → null (foot lifted)
+  postSelectedBorough(selectedBorough);
+
+  cursor(hoveredBoroughItem ? HAND : ARROW);
+}
+
+function keyPressed() {
+  if (key==='s'||key==='S') saveCanvas('infraanatomy_still','png');
+  if (key==='f'||key==='F') fibreReduced = !fibreReduced;
+}
+
+function windowResized() {
+  resizeCanvas(windowWidth, windowHeight);
+  calcPositions();
+}
+
+</script>
+</body>
+</html>
