@@ -2182,10 +2182,33 @@ map.on('load',async()=>{
   drawLegend();
   resizeAnatomy();
 
+  function postPortfolioEmbedHeight(){
+    const height=Math.max(
+      document.documentElement.scrollHeight,
+      document.body.scrollHeight,
+      document.documentElement.offsetHeight,
+      document.body.offsetHeight
+    );
+    if(window.parent&&window.parent!==window){
+      window.parent.postMessage({
+        type:'portfolio:embed-height',
+        height,
+        href:window.location.href
+      },'*');
+    }
+  }
+  window.addEventListener('load',postPortfolioEmbedHeight);
+  window.addEventListener('resize',postPortfolioEmbedHeight);
+  if('ResizeObserver'in window){
+    new ResizeObserver(postPortfolioEmbedHeight).observe(document.body);
+  }
+  postPortfolioEmbedHeight();
+
   // 로딩 화면 제거
   setTimeout(()=>{
     const ld=document.getElementById('loading');
     if(ld) { ld.classList.add('out'); setTimeout(()=>ld.remove(),500); }
+    postPortfolioEmbedHeight();
   },250);
   await fibreDotsPromise;
 });
