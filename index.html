@@ -2183,12 +2183,19 @@ map.on('load',async()=>{
   resizeAnatomy();
 
   function postPortfolioEmbedHeight(){
-    const height=Math.max(
+    const bodyChildrenBottom=Array.from(document.body.children).reduce((max,el)=>{
+      const style=window.getComputedStyle(el);
+      if(style.position==='fixed')return max;
+      const rect=el.getBoundingClientRect();
+      return Math.max(max,rect.bottom+window.scrollY);
+    },0);
+    const height=Math.ceil(Math.max(
       document.documentElement.scrollHeight,
       document.body.scrollHeight,
       document.documentElement.offsetHeight,
-      document.body.offsetHeight
-    );
+      document.body.offsetHeight,
+      bodyChildrenBottom
+    ));
     if(window.parent&&window.parent!==window){
       window.parent.postMessage({
         type:'portfolio:embed-height',
@@ -2202,6 +2209,8 @@ map.on('load',async()=>{
   if('ResizeObserver'in window){
     new ResizeObserver(postPortfolioEmbedHeight).observe(document.body);
   }
+  const portfolioHeightTimer=setInterval(postPortfolioEmbedHeight,500);
+  setTimeout(()=>clearInterval(portfolioHeightTimer),6000);
   postPortfolioEmbedHeight();
 
   // 로딩 화면 제거
