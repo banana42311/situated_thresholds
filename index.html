@@ -46,6 +46,8 @@
 }
 html{scroll-behavior:smooth;scrollbar-gutter:stable}
 html,body{width:100%;min-height:100%;background:var(--bg);overflow-x:hidden;overflow-y:auto;color:var(--text);font-family:Helvetica,Arial,sans-serif;scrollbar-width:auto;scrollbar-color:rgba(0,255,204,.68) #05070b}
+html.portfolio-embed,html.portfolio-embed body{height:auto;min-height:0;overflow:visible;scrollbar-width:none}
+html.portfolio-embed body::-webkit-scrollbar{display:none}
 body::-webkit-scrollbar{width:22px}
 body::-webkit-scrollbar-track{background:#05070b;border-left:1px solid rgba(0,255,204,.12)}
 body::-webkit-scrollbar-thumb{min-height:96px;background:linear-gradient(180deg,rgba(0,255,204,.68),rgba(167,139,250,.42));border:5px solid #05070b;border-radius:999px}
@@ -2191,19 +2193,23 @@ map.on('load',async()=>{
   resizeAnatomy();
 
   function postPortfolioEmbedHeight(){
+    const isPortfolioEmbed=document.documentElement.classList.contains('portfolio-embed');
     const bodyChildrenBottom=Array.from(document.body.children).reduce((max,el)=>{
       const style=window.getComputedStyle(el);
       if(style.position==='fixed')return max;
       const rect=el.getBoundingClientRect();
       return Math.max(max,rect.bottom+window.scrollY);
     },0);
-    const height=Math.ceil(Math.max(
-      document.documentElement.scrollHeight,
-      document.body.scrollHeight,
-      document.documentElement.offsetHeight,
-      document.body.offsetHeight,
-      bodyChildrenBottom
-    ));
+    const height=Math.ceil(isPortfolioEmbed
+      ? bodyChildrenBottom
+      : Math.max(
+        document.documentElement.scrollHeight,
+        document.body.scrollHeight,
+        document.documentElement.offsetHeight,
+        document.body.offsetHeight,
+        bodyChildrenBottom
+      )
+    );
     if(window.parent&&window.parent!==window){
       window.parent.postMessage({
         type:'portfolio:embed-height',
